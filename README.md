@@ -1,0 +1,213 @@
+# 两站之间 · Between Stations
+
+给地铁通勤准备的离线优先个人阅读站。每天美东时间 05:00，GitHub Actions 从统计、经济、AI 三个方向的顶刊、预印本、学者博客和业界研究博客里挑 7 篇（stat 2 / econ 2 / llm 3），每篇写成中英双语 × 科普版 / 进阶版四个版本，发布到 GitHub Pages。手机「添加到主屏幕」后，整个文章库连同公式字体都缓存在本机，没信号也能读。
+
+<p>
+<img src="docs/screenshots/home-mobile-light.png" width="250" alt="首页（浅色）">
+<img src="docs/screenshots/article-mobile-dark.png" width="250" alt="进阶版文章与公式（深色）">
+</p>
+
+## 一、部署（约 10 分钟）
+
+1. **建仓库并推送代码**：在 GitHub 新建仓库（例如 `between-stations`），把本目录全部推到 `main` 分支。
+
+   ```bash
+   git init -b main && git add -A && git commit -m "Initial commit"
+   ```
+
+   ```bash
+   git remote add origin https://github.com/<用户名>/between-stations.git
+   ```
+
+   ```bash
+   git push -u origin main
+   ```
+
+   免费账户的 Pages 只支持公开仓库。公开意味着 `feedback.json` 和 `taste_profile.md` 也能被别人看到；介意的话见第三节的私有反馈仓库。
+
+2. **开启 Pages**：仓库 Settings → Pages → Build and deployment → Source 选 **GitHub Actions**。
+
+3. **生成 Claude 订阅 token**（每天的选稿和写作用你的 Claude 订阅额度，不按 API 计费）。在自己电脑的终端里安装 Claude Code（Windows 见 [安装文档](https://code.claude.com/docs/en/setup)）：
+
+   ```bash
+   curl -fsSL https://claude.ai/install.sh | bash
+   ```
+
+   然后生成一个有效期一年的 token：
+
+   ```bash
+   claude setup-token
+   ```
+
+   浏览器里登录你的 Claude 账号（Pro、Max 等付费订阅）后，终端会打印 token，只显示这一次。不要把它贴到聊天或任何文件里，直接放进下一步的 Secret。
+
+4. **添加 Secrets**：仓库 Settings → Secrets and variables → Actions → New repository secret。
+
+   | 名称 | 是否必填 | 说明 |
+   |---|---|---|
+   | `CLAUDE_CODE_OAUTH_TOKEN` | 二选一 | 上一步的订阅 token（推荐） |
+   | `ANTHROPIC_API_KEY` | 二选一 | 改用 API 按量付费时填写（console.anthropic.com）；两个都设时优先用订阅 |
+   | `OPENALEX_API_KEY` | 推荐 | OpenAlex 免费密钥，随机抽样和学者论文检索更稳定 |
+   | `CONTACT_EMAIL` | 可选 | 以“礼貌池”身份访问 OpenAlex / Crossref 时附带的联系邮箱 |
+
+5. **第一次运行**：Actions → **Daily edition** → Run workflow → 选 `publish`。大约 20–40 分钟后完成，网址是 `https://<用户名>.github.io/<仓库名>/`。此后每天美东 05:00 自动更新。
+   - 推送代码时会先自动部署一次（带 7 篇示例文章）。如果那时还没开启 Pages，这次部署会失败；开启后在该运行页面点 Re-run 即可。
+   - 想先看看生成质量又不发布：选 `dry-run`，结果 JSON 在该次运行页面的 Artifacts 里。
+
+6. **装到手机**：iPhone 用 Safari 打开网址 → 分享 → 添加到主屏幕；Android 用 Chrome → 菜单 → 安装应用。打开一次后即可完全离线阅读。iOS 可能清除长期未访问、且没有添加到主屏幕的网站的离线数据，所以请务必添加到主屏幕。
+
+手动运行的四个选项：
+
+| action | 作用 |
+|---|---|
+| `publish` | 生成今天这一期（已存在则跳过）并部署 |
+| `regenerate` | 重写今天这一期 |
+| `dry-run` | 完整试跑，不提交也不部署，结果在 Artifacts |
+| `deploy-only` | 不生成，只重新部署网站 |
+
+## 二、偏好同步：👍 / 👎 → `feedback.json` → 品味画像
+
+1. **生成 token**：GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token。
+   - Repository access：**Only select repositories**，只选本仓库。
+   - Repository permissions：**Contents → Read and write**（Metadata 只读会自动带上），其余都不给。
+   - 过期时间自定；到期后在网站设置里换新的即可。
+2. **在手机上填一次**：网站右上角「设置」→ GitHub 同步。所有者和仓库名会按网址自动填好，分支 `main`，文件 `feedback.json`；粘贴 token 后点「测试连接」。
+3. **日常使用**：读完在文章底部点 👍 喜欢 / 👎 不感兴趣，可加标签（如「直觉很棒」「太偏技术」）和一句话。离线时先存在本机队列，有网时点顶部「同步偏好」合并写入 `feedback.json`。
+4. 第二天的流水线发现新反馈后，先把它提炼成不超过 200 字的 `taste_profile.md`，再用于 60% 的「偏好精选」名额。
+
+token 的边界：
+
+- token 只存在这台手机的 localStorage 里，只发往 `api.github.com`，不进代码也不进仓库。随时可以在 GitHub 的 token 页面撤销。
+- Fine-grained token 最细只能做到「一个仓库 + Contents 读写」，**无法限定到单个文件**；网站代码只读写 `feedback.json` 这一个文件。
+- **私有反馈仓库（可选）**：如果不想公开反馈，或不想让手机上的 token 能写网站仓库，可以另建一个私有仓库（如 `bs-feedback`），让 token 只授权这个仓库，并在网站设置里把仓库名改成它。然后在本仓库 Settings → Secrets and variables → Actions：
+  - Variables 加 `FEEDBACK_REPO`，值为 `<用户名>/bs-feedback`；
+  - Secrets 加 `FEEDBACK_TOKEN`，可以是另一个只对该私有仓库有 Contents 只读权限的 token。
+
+## 三、每日流水线
+
+```
+feedback.json ──(有新反馈)──▶ taste_profile.md（≤200 字）
+信源 ─▶ 三个候选池（stat ~20 / econ ~20 / llm 28），用 history.json 去重
+      └─ 每个名额独立掷骰：60% 偏好精选（注入画像）/ 40% 随机探索（不注入），记入 selection_mode
+         └─ 主编选 1 篇 ─▶ 取全文（只有摘要时联网核实）─▶ 双语双深度写作 ─▶ 质检（最多修订 2 次）
+            └─ 不合格就换一篇候选，每个名额最多试 3 篇
+发布：site/data/articles.json（最近 3 期全文 + 全部目录）+ site/data/archive/YYYY-MM.json（按月分片）
+```
+
+候选池每天按新的随机种子重新组装：
+
+| 主题 | 池子 | 构成（约数） |
+|---|---|---|
+| stat · 2 篇 | 20 | AoS（含前身 AMS）/ JASA / Biometrika / JRSS-B 自 1950 年以来的经典随机抽样 9 + 最新文章 6；学者博客 3；精选学者论文 3 |
+| econ · 2 篇 | 20 | Top-5 经典抽样 8 + 最新 5；顶尖机构的 arXiv econ.TH / NBER 工作论文 3；商业博客 4；学者论文 2 |
+| llm · 3 篇 | 28 | arXiv cs.AI/CL/LG/GT 与 OpenAlex（顶校、顶级实验室、顶会门控 + 重点方向检索）9；精选学者论文 5；业界研究博客 10；学者博客 5 |
+
+期刊只走官方 RSS、Crossref API（按 `published-online` 倒序）和 OpenAlex（`sample` + 每日随机 `seed`），不爬期刊网页。
+
+### 学者博客与精选学者池（补充需求）
+
+- **学者 / 课题组博客**：argmin（Ben Recht）、Francis Bach、Stanford CRFM、truthful.ai 与 owainevans.github.io、Ermon Group、Stanford SAIL、Elad Hazan（ehazan.com、minregret.com）。
+- **`CURATED_SCHOLARS`**：Percy Liang、Owain Evans、Ben Recht、Francis Bach、Aaron Roth、James Zou、He He、Peter Henderson、Elad Hazan（高优先级），以及 Stefano Ermon、Jure Leskovec、Yi Ma、Paul Liang、Yejin Choi、Tengyu Ma、Azalia Mirhoseini、Mengye Ren、Tianle Cai、Dawn Song、Yuzhe Yang。
+  - 按 OpenAlex Author ID 追踪近 120 天的新作和被引 ≥300 的经典，并辅以 arXiv 作者检索。
+  - 按学科自动归入 stat / econ / llm，同样用 `history.json` 去重。
+  - 重名风险高的学者（He He、Yi Ma）只用 OpenAlex，并加机构和学科门控。
+- **主编额外规则**：淘汰纯底层工程、硬件实现和细枝末节的定理微调；优先有清晰统计/概率直觉、评测方法论、概率校准、人机协作、数据定价、博弈激励、安全对齐或宏观范式启发的文章。
+- **博客优先**：同一项研究既有学者博客又有 arXiv 论文时保留博客，论文作为「相关论文」附在来源信息里。`source_url` 永远是真实抓到的链接。
+- **优雅降级**：每个信源单独抓取，失败只记日志不中断。Actions 运行摘要里有信源健康表；某个主页改版只会让它当天缺席。
+
+### llm 每日 3 篇（补充调整）
+
+- `DAILY_QUOTA = {"stat": 2, "econ": 2, "llm": 3}`，每天 7 篇；llm 候选池扩大到 28（25–30 之间），即「28 选 3」。
+- 每一篇独立掷 60/40 骰子，各自记录 `selection_mode`。
+- **平衡约束**：3 篇里至少 1 篇顶级学者或实验室的学术论文、至少 1 篇业界工程/研究博客。这是代码层面强制的：剩下的名额只够补齐时，主编只能看到缺的那一类。主编还会标注子方向，避免 3 篇落在同一个子方向。
+- 首页「今日精选」按 统计 / 经济 / AI 分组显示全部 7 张卡片。
+
+### 防幻觉
+
+- 链接、作者、年份和期刊全部来自 API 或 RSS 的原始元数据。模型只负责写作，正文里出现的链接会被清除。
+- 优先使用全文：arXiv HTML/PDF、开放获取 PDF、博客正文。只有摘要时，先联网搜索核实，并把带来源 URL 的核实笔记一并交给写作；这类文章会标注「依据摘要撰写」。
+- **质检规则**：
+  - 固定小节标题，字数落在规定区间；
+  - 禁用营销腔（“震惊”“颠覆”等）；
+  - 公式必须能被 KaTeX 渲染；
+  - 数字必须能在原文里找到：进阶版逐个核对，科普版核对百分比、小数、年份和大数。
+- 不合格最多修订 2 次，仍不合格就换一篇候选。
+
+## 四、配置
+
+仓库 Variables（Settings → Secrets and variables → Actions → Variables），都可以不设：
+
+| 变量 | 默认 | 作用 |
+|---|---|---|
+| `BS_LLM` | 空 | 空 = 有订阅 token 就用订阅，否则用 API；`api` / `claude-code` 强制其中一种 |
+| `BS_MODEL` | 空 | 固定模型（ID 或 `opus`、`sonnet` 这类别名）；留空时用最新的 Opus 系列模型 |
+| `BS_EFFORT_WRITER` | `high` | 写作的 effort，改成 `medium` 更省钱 |
+| `BS_EFFORT_EDITOR` | `medium` | 选稿的 effort |
+| `BS_WEB_RESEARCH` | `1` | 设为 `0` 关闭摘要类文章的联网核实 |
+| `FEEDBACK_REPO` | 空 | 反馈放在另一个仓库时填 `owner/repo` |
+
+其余参数都在 `pipeline/config.py`：配额 `DAILY_QUOTA`、探索比例 `EXPLOIT_PROB`、池子大小与构成 `POOL_SIZE` / `POOL_MIX`、期刊与博客列表、`CURATED_SCHOLARS`、字数区间 `LENGTHS`、禁用词等。
+
+## 五、用量与费用
+
+每天约 20–30 次模型调用：选稿 7 次（每次约 5k 输入 token），写作 7 次（每次 2k–12k 输入、约 1.5 万输出 token，含思考）加少量修订，再加摘要类文章的联网核实。每次运行的用量写在 Actions 运行摘要里。
+
+- **订阅模式**（`CLAUDE_CODE_OAUTH_TOKEN`）：工作流在 GitHub 的服务器上运行官方 Claude Code（`claude -p`），用量计入你的订阅额度，不另外计费。调用集中在美东 05:00 后约半小时；额度较紧的套餐可能占掉那个 5 小时窗口的一部分。运行摘要里的「按 API 价格折算」只是参考。token 有效期一年，到期在本机重新运行 `claude setup-token`，再更新 Secret。
+- **API 模式**（`ANTHROPIC_API_KEY`）：按默认设置粗估 **US$3–7/天（约 $90–210/月）**，大头是写作的输出 token。
+- 两种模式下，把 `BS_EFFORT_WRITER` 设为 `medium`、`BS_WEB_RESEARCH` 设为 `0`，或用 `BS_MODEL` 换更小的模型，都能明显降低消耗。
+- 条款：Anthropic 文档说明 `claude setup-token` 生成的 token 可以用在 CI 等脚本环境；条款同时说明订阅额度按普通的个人使用设计，为他人提供产品或服务应改用 API key。本项目只供你个人阅读。
+
+GitHub Actions 对公开仓库免费；私有仓库每天约用 30–60 分钟额度。
+
+## 六、本地运行与测试
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
+```
+
+```bash
+python -m pipeline.run_daily --mock
+```
+
+`--mock` 会真实抓取信源，但用假的写作结果代替模型调用，输出写到 `build/`，不动网站数据。其他常用命令：
+
+| 命令 | 作用 |
+|---|---|
+| `python scripts/check_sources.py --pools` | 信源健康检查和候选池预览 |
+| `BS_LLM=claude-code python -m pipeline.run_daily --dry-run` | 用本机已登录的 Claude Code 真实生成，但不写入网站 |
+| `python -m http.server -d site 8000` | 本地预览 `http://localhost:8000` |
+| `node tests/md.test.js` | Markdown 与公式渲染单元测试 |
+| `node tests/e2e_offline.js` | Playwright 离线端到端测试（需要 playwright 和 Chromium） |
+| `python scripts/stamp_sw.py` | 给 Service Worker 打版本（部署时自动执行） |
+
+## 七、已知限制
+
+- OUP 旗下期刊的 RSS 常拒绝自动化访问：Biometrika、JRSS-B、REStud 直接用 Crossref 和 OpenAlex，QJE 的 RSS 失败时同样回退到它们。
+- Money Stuff、The Diff 等付费博客的 RSS 只给开头；正文不足 1500 字时直接跳过，不凭标题补写。
+- arXiv API 限速约每 3 秒一次。学者检索已合并为批量查询，偶发 429 会退避重试。
+- GitHub 定时任务在高峰期可能延迟 10–60 分钟。公开仓库 60 天没有活动会暂停定时任务，每日的自动提交本身就算活动。
+- GitHub Pages 有约 10 分钟的缓存，新一期可能稍晚出现；已打开的页面拿到新数据后会自动刷新目录。
+- 自动化测试只在 Chromium 上跑过，iOS Safari 请用实机确认一次。
+
+## 八、目录
+
+```
+site/                  网站（Pages 发布这个目录）
+  index.html  manifest.json  sw.js
+  assets/              app.js（单页应用）、md.js（Markdown + 公式）、app.css、boot.js、icons/
+  vendor/katex/        本地 KaTeX（JS、CSS、字体，不用 CDN）
+  data/                articles.json、archive/YYYY-MM.json（流水线生成）
+pipeline/              每日流水线（Python）
+  config.py            配额、信源、学者池、长度与质检参数
+  sources/             openalex / crossref / arxiv / feeds（RSS、sitemap、HTML 索引）
+  candidates.py        候选池组装与去重         editor.py    主编（60/40）
+  fulltext.py          全文获取                 writer.py    写作与修订
+  validate.py          质检规则                 taste.py     反馈 → 品味画像
+  store.py             数据文件读写             schedule.py  05:00 门控
+  run_daily.py         入口
+scripts/               stamp_sw.py、check_sources.py、build_samples.py、katex_check.js、vendor_katex.sh、make_icons.py
+samples/               7 篇示例文章的源文件（第一期正式内容发布时，网站上的示例自动下线）
+tests/                 md.test.js、e2e_offline.js
+feedback.json  history.json  taste_profile.md
+.github/workflows/daily.yml
+```

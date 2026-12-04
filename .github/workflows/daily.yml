@@ -1,0 +1,188 @@
+# Between Stations: generate the daily edition, commit it, and deploy the site to GitHub Pages.
+#
+# Schedule: 05:00 New York time. GitHub cron runs in UTC and ignores daylight saving time, so the
+# workflow fires at 09:00 UTC (05:00 EDT) and 10:00 UTC (05:00 EST). The schedule gate
+# (python -m pipeline.schedule) turns the run that comes too early, and any run after today's edition
+# exists, into a no-op of a few seconds. The 12:23 UTC run is a catch-up for the occasional scheduled
+# run that GitHub delays or drops.
+#
+# Manual run: Actions > Daily edition > Run workflow, then pick an action.
+# Pushes that change the site itself (site/**) are deployed without generating anything. The reader's
+# feedback.json commits do not match these paths, so they never trigger a run.
+
+name: Daily edition
+
+on:
+  schedule:
+    - cron: "0 9 * * *"
+    - cron: "0 10 * * *"
+    - cron: "23 12 * * *"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "publish = 生成今天这一期（已有则跳过）并部署；regenerate = 重写今天这一期；dry-run = 试跑不发布（结果在 Artifacts）；deploy-only = 只重新部署网站"
+        type: choice
+        options: [publish, regenerate, dry-run, deploy-only]
+        default: publish
+  push:
+    branches: [main]
+    paths: ["site/**", "scripts/stamp_sw.py", ".github/workflows/daily.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    name: Generate today's edition
+    if: github.event_name != 'push' && inputs.action != 'deploy-only'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write          # commit the new edition, history.json and taste_profile.md
+    concurrency:
+      group: daily-edition
+      cancel-in-progress: false
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Schedule gate (05:00 New York, once a day)
+        id: gate
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            python3 -m pipeline.schedule
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v7
+        if: steps.gate.outputs.run == 'true'
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        if: steps.gate.outputs.run == 'true'
+        run: python -m pip install -r requirements.txt
+
+      - uses: actions/setup-node@v7          # KaTeX formula checks; npm fallback for Claude Code
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: "22"
+
+      # Claude subscription route: the official Claude Code CLI, signed in with CLAUDE_CODE_OAUTH_TOKEN.
+      - name: Install Claude Code
+        if: steps.gate.outputs.run == 'true'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "No CLAUDE_CODE_OAUTH_TOKEN secret: the pipeline will use ANTHROPIC_API_KEY instead."
+            exit 0
+          fi
+          if curl -fsSL https://claude.ai/install.sh | bash -s stable; then
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.local/bin:$PATH"
+          else
+            echo "Native installer failed; installing the npm package instead."
+            npm install -g @anthropic-ai/claude-code
+          fi
+          claude --version
+
+      - name: Run the pipeline
+        if: steps.gate.outputs.run == 'true'
+        env:
+          ACTION: ${{ inputs.action || 'scheduled' }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          DISABLE_AUTOUPDATER: "1"
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
+          FEEDBACK_TOKEN: ${{ secrets.FEEDBACK_TOKEN }}
+          FEEDBACK_REPO: ${{ vars.FEEDBACK_REPO }}
+          BS_LLM: ${{ vars.BS_LLM }}
+          BS_MODEL: ${{ vars.BS_MODEL }}
+          BS_EFFORT_EDITOR: ${{ vars.BS_EFFORT_EDITOR }}
+          BS_EFFORT_WRITER: ${{ vars.BS_EFFORT_WRITER }}
+          BS_WEB_RESEARCH: ${{ vars.BS_WEB_RESEARCH }}
+        run: |
+          case "$ACTION" in
+            scheduled)  python -m pipeline.run_daily --respect-schedule ;;
+            publish)    python -m pipeline.run_daily ;;
+            regenerate) python -m pipeline.run_daily --force ;;
+            dry-run)    python -m pipeline.run_daily --dry-run --out build/dry-run.json ;;
+          esac
+
+      - name: Keep the dry-run result
+        if: inputs.action == 'dry-run' && steps.gate.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: dry-run-edition
+          path: build/dry-run.json
+          retention-days: 14
+
+      - name: Commit and push the edition
+        id: commit
+        if: steps.gate.outputs.run == 'true' && inputs.action != 'dry-run'
+        run: |
+          git add site/data history.json taste_profile.md
+          if git diff --cached --quiet; then
+            echo "Nothing new to commit."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Edition $(TZ=America/New_York date +%F)"
+          # The reader's "sync feedback" button commits feedback.json to the same branch: rebase and retry.
+          for attempt in 1 2 3 4 5; do
+            if git push -q origin "HEAD:$GITHUB_REF_NAME"; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+              echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Push rejected (attempt $attempt); rebasing onto the latest $GITHUB_REF_NAME"
+            sleep $((attempt * 5))
+            git pull -q --rebase origin "$GITHUB_REF_NAME"
+          done
+          echo "::error::Could not push the new edition after 5 attempts"
+          exit 1
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: generate
+    if: >-
+      !cancelled() && needs.generate.result != 'failure' &&
+      (github.event_name == 'push' || inputs.action == 'deploy-only' || needs.generate.outputs.changed == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.generate.outputs.sha || github.sha }}
+
+      # BUILD = hash of the app shell: a changed app.js/app.css installs a new service worker on phones.
+      - name: Stamp the service worker
+        run: python3 scripts/stamp_sw.py
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - id: deployment
+        uses: actions/deploy-pages@v5

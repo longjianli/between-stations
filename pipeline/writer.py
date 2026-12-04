@@ -1,0 +1,98 @@
+"""Step 2: bilingual x dual-depth article from the real source text, with a validation/revision loop."""
+from __future__ import annotations
+
+import json
+
+from . import config, prompts
+from .editor import Pick
+from .fulltext import SourceText
+from .util import iso_utc, log, sha
+from .validate import check, clean_article_text, hard_failures
+
+MODE_LABEL = {"exploit": "偏好精选（exploit）", "explore": "随机探索（explore）"}
+
+
+def article_id(date: str, pick: Pick) -> str:
+    return f"{date.replace('-', '')}-{pick.candidate.topic}-{sha(pick.candidate.url, 6)}"
+
+
+def assemble(out: dict, pick: Pick, st: SourceText, date: str) -> dict:
+    c = pick.candidate
+    source = {
+        "kind": c.kind,
+        "title": c.title,
+        "venue": c.venue,
+        "venue_short": c.venue_short or c.venue,
+        "authors": c.authors[:12],
+        "institutions": c.institutions[:4],
+        "year": c.year,
+        "published": c.published or (f"{c.year}-01-01" if c.year else None),
+        "doi": c.doi if c.doi and not c.doi.startswith("10.48550/") else None,
+        "arxiv_id": c.arxiv_id or c.related_arxiv,
+        "openalex_id": c.openalex_id,
+        "pdf_url": c.pdf_url,
+        "origin": c.source_key,
+    }
+    if c.related_url:
+        source["related_url"] = c.related_url
+        source["related_title"] = c.related_title
+    if c.scholar:
+        source["scholar"] = c.scholar
+    art = {
+        "id": article_id(date, pick),
+        "date": date,
+        "topic": c.topic,
+        "selection_mode": pick.mode,
+        "editor_reason": pick.reason,
+        "editor_reason_en": pick.reason_en,
+        "source_url": c.url,
+        "source": source,
+        "evidence": st.evidence,
+        "tags_zh": [t.strip() for t in out.get("tags_zh", []) if t.strip()][:3],
+        "tags_en": [t.strip() for t in out.get("tags_en", []) if t.strip()][:3],
+        "zh": {"title": out["zh"]["title"], "summary": out["zh"]["summary"],
+               "accessible": out["zh"]["accessible_md"], "detailed": out["zh"]["detailed_md"]},
+        "en": {"title": out["en"]["title"], "summary": out["en"]["summary"],
+               "accessible": out["en"]["accessible_md"], "detailed": out["en"]["detailed_md"]},
+        "generated_at": iso_utc(),
+        "model": "pipeline",
+    }
+    if pick.subtopic:
+        art["subtopic"] = pick.subtopic
+    if out.get("topic") != c.topic:
+        art["_topic_mismatch"] = out.get("topic")
+    return art
+
+
+def write(llm, pick: Pick, st: SourceText, date: str) -> dict | None:
+    c = pick.candidate
+    meta = json.dumps(c.meta_for_writer(), ensure_ascii=False, indent=1)
+    user = prompts.WRITER_SPEC + "\n\n" + prompts.WRITER_SITE_RULES.format(
+        topic=c.topic, mode_label=MODE_LABEL[pick.mode], reason=pick.reason or "（无）", meta=meta,
+        source_text=st.compose())
+    grounding = st.compose() + "\n" + meta
+    messages = [{"role": "user", "content": user}]
+    article = None
+    for attempt in range(3):  # first draft + at most two revisions
+        out = llm.json("writer", system=prompts.WRITER_SYSTEM, messages=messages, schema=prompts.writer_schema(),
+                       effort=config.EFFORT["writer"], max_tokens=config.MAX_TOKENS["writer"])
+        article = assemble(out, pick, st, date)
+        clean_article_text(article)
+        problems = check(article, grounding, expected_topic=c.topic)
+        if article.pop("_topic_mismatch", None) is not None:
+            article["topic"] = c.topic
+        hard = hard_failures(problems)
+        if not problems or (not hard and attempt >= 1):
+            if problems:
+                log.info("writer: accepting with minor issues: %s", "; ".join(p.msg for p in problems)[:300])
+            return article
+        log.info("writer: draft %d has %d issue(s) (%d hard): %s", attempt + 1, len(problems), len(hard),
+                 "; ".join(p.msg for p in problems)[:500])
+        if attempt == 2:
+            break
+        messages = messages + [
+            {"role": "assistant", "content": json.dumps(out, ensure_ascii=False)},
+            {"role": "user", "content": prompts.WRITER_REVISE.format(problems="\n".join(f"- {p.msg}" for p in problems))},
+        ]
+    log.warning("writer: giving up on %s (quality gate)", c.url)
+    return None

@@ -1,0 +1,511 @@
+#!/usr/bin/env node
+/*
+ * End-to-end test of the reader (Playwright + Chromium), served under a sub-path
+ * (/between-stations/) exactly like a GitHub Pages project site.
+ *
+ *   node tests/e2e_offline.js              # run the checks
+ *   node tests/e2e_offline.js --screens    # also write README screenshots to docs/screenshots/
+ *
+ * Phases
+ *   A  online: home groups the latest edition by topic, filter chips, article view,
+ *      depth + language switches, KaTeX rendered, service worker caches shell + data.
+ *   C  GitHub sync against a mocked api.github.com (create file, then merge with a 409 retry).
+ *   D  daily update on a scratch copy of the site: a changed articles.json is picked up by the
+ *      service worker (stale-while-revalidate → DATA_UPDATED → home re-renders), a new shard
+ *      version replaces the old one, and a new BUILD of sw.js offers "updated — tap to reload".
+ *   S  screenshots (optional).
+ *   B  offline (server killed + context offline): reload home and article, math + fonts,
+ *      random draw skips read articles, feedback queues locally, archive, dark mode.
+ */
+'use strict';
+const { chromium } = require('playwright');
+const { spawn } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const net = require('net');
+
+const ROOT = path.resolve(__dirname, '..');
+const SITE = path.join(ROOT, 'site');
+const SHOTS = path.join(ROOT, 'docs', 'screenshots');
+const WANT_SHOTS = process.argv.includes('--screens');
+const MOUNT = 'between-stations';
+
+let passed = 0;
+const failures = [];
+function check(cond, msg) {
+  if (cond) { passed++; console.log('  ok   ' + msg); }
+  else { failures.push(msg); console.log('  FAIL ' + msg); }
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.listen(0, '127.0.0.1', () => { const p = srv.address().port; srv.close(() => resolve(p)); });
+    srv.on('error', reject);
+  });
+}
+
+async function startServer() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-serve-'));
+  fs.symlinkSync(SITE, path.join(dir, MOUNT));
+  const port = await freePort();
+  const proc = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1', '--directory', dir], { stdio: 'ignore' });
+  const base = `http://127.0.0.1:${port}/${MOUNT}/`;
+  for (let i = 0; i < 50; i++) {
+    try { const r = await fetch(base); if (r.ok) break; } catch (e) { /* not yet */ }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return { proc, base, dir };
+}
+
+function watchConsole(page, sink) {
+  page.on('console', (m) => { if (m.type() === 'error') sink.push('console: ' + m.text()); });
+  page.on('pageerror', (e) => sink.push('pageerror: ' + e.message));
+}
+
+async function textOf(page, sel) { return (await page.locator(sel).first().innerText()).trim(); }
+
+// Poll an async page function until it returns something truthy. (page.waitForFunction does not
+// await an async predicate: the returned Promise is truthy, so it would stop after one try.)
+// Resolves to the truthy value, or to the last falsy value once the timeout has passed.
+async function pollPage(page, fn, arg, timeout = 15000) {
+  const end = Date.now() + timeout;
+  let v;
+  do {
+    v = await page.evaluate(fn, arg);
+    if (v) return v;
+    await new Promise((r) => setTimeout(r, 100));
+  } while (Date.now() < end);
+  return v;
+}
+
+async function phaseA(browser, base) {
+  console.log('\nA. online');
+  const errors = [];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage();
+  watchConsole(page, errors);
+  await page.goto(base);
+  await page.waitForSelector('.toc-item', { timeout: 15000 });
+
+  const sections = await page.$$eval('.toc-section', (els) => els.map((e) => [e.getAttribute('data-topic'), e.querySelectorAll('.toc-item').length]));
+  check(JSON.stringify(sections) === JSON.stringify([['stat', 2], ['econ', 2], ['llm', 3]]), 'home shows 7 cards grouped stat(2) → econ(2) → llm(3): ' + JSON.stringify(sections));
+  check((await page.locator('.page-title').innerText()).indexOf('今日精选') !== -1, 'home heading is 今日精选');
+  check(await page.locator('.note').count() === 1, 'sample-edition note is shown');
+  const meta = await textOf(page, '.toc-item .toc-meta');
+  check(/统计/.test(meta) && /JRSS-B/.test(meta), 'card meta has topic + venue: ' + meta.replace(/\s+/g, ' '));
+  check(await page.locator('.toc-item .mode').count() === 7, 'every card shows its selection mode');
+
+  // service worker: controller, shell + data caches
+  await page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 15000 });
+  check(true, 'service worker controls the page');
+  const dataCached = await pollPage(page, async () => {
+    const c = await caches.open('bs-data-v1');
+    const keys = (await c.keys()).map((k) => k.url);
+    return keys.some((u) => /\/data\/archive\/2026-12\.json\?v=/.test(u)) && keys.some((u) => /\/data\/articles\.json$/.test(u));
+  });
+  check(dataCached, 'articles.json and the monthly shard are in the data cache');
+  const shell = await page.evaluate(async () => {
+    const names = await caches.keys();
+    const s = names.find((n) => n.indexOf('bs-shell-') === 0);
+    const keys = s ? (await (await caches.open(s)).keys()).map((k) => k.url) : [];
+    return { name: s, count: keys.length, fonts: keys.filter((u) => /\.woff2$/.test(u)).length };
+  });
+  check(shell.count >= 30 && shell.fonts === 20, `shell cache ${shell.name}: ${shell.count} files incl. ${shell.fonts} KaTeX fonts`);
+
+  // topic filter
+  await page.click('.chip[data-filter="llm"]');
+  const llmOnly = await page.$$eval('.toc-section', (els) => els.map((e) => e.getAttribute('data-topic')));
+  check(JSON.stringify(llmOnly) === '["llm"]' && await page.locator('.toc-item').count() === 3, 'filter chip AI shows only the 3 llm cards');
+  await page.click('.chip[data-filter="all"]');
+  check(await page.locator('.toc-item').count() === 7, 'filter 全部 restores 7 cards');
+
+  // article view
+  const firstTitle = await textOf(page, '.toc-item .toc-title a');
+  await page.click('.toc-item .toc-title a');
+  await page.waitForSelector('.reader-title');
+  check((await textOf(page, '.reader-title')) === firstTitle, 'article opens with the card title');
+  const src = page.locator('.source-top .btn-source');
+  check(await src.count() === 1 && /^https:\/\//.test(await src.getAttribute('href')) && (await src.getAttribute('target')) === '_blank', 'top "查看原始论文 ↗" button links to the real source');
+  check(await page.locator('.source-bottom .btn-source').count() === 1, 'bottom source button present');
+  check(/偏好精选|随机探索/.test(await textOf(page, '.source-top')), 'top source block shows the selection mode');
+
+  await page.click('.seg [data-depth="detailed"]');
+  await page.waitForSelector('.prose .katex');
+  const det = await page.evaluate(() => ({
+    katex: document.querySelectorAll('.prose .katex').length,
+    errors: document.querySelectorAll('.prose .katex-error').length,
+    display: document.querySelectorAll('.prose .math-block .katex-display').length,
+    raw: /\$\$|\$\\/.test(document.querySelector('.prose').innerText.replace(/[\s\S]*?/, '')),
+    heads: Array.prototype.map.call(document.querySelectorAll('.prose h2'), (e) => e.textContent),
+    pressed: document.querySelector('.seg [data-depth="detailed"]').getAttribute('aria-pressed')
+  }));
+  check(det.katex > 5 && det.errors === 0 && det.display >= 1, `detailed version renders KaTeX (${det.katex} formulas, ${det.display} display, ${det.errors} errors)`);
+  check(!det.raw, 'no raw $$ / $\\ left in the rendered text');
+  check(det.heads.join('|') === '一、研究设定与核心痛点|二、核心机制与关键细节|三、实证结果或关键案例|四、核心假设、边界与延伸', 'detailed zh has the four fixed headings');
+  check(det.pressed === 'true', 'segmented switch marks 进阶版 as pressed');
+  check(await page.evaluate(() => localStorage.getItem('bs.depth')) === 'detailed', 'depth preference persisted');
+
+  await page.click('.masthead [data-action="lang"]');
+  await page.waitForFunction(() => document.documentElement.lang === 'en');
+  const en = await page.evaluate(() => ({
+    title: document.querySelector('.reader-title').textContent,
+    heads: Array.prototype.map.call(document.querySelectorAll('.prose h2'), (e) => e.textContent),
+    seg: document.querySelector('.seg [data-depth="accessible"]').textContent,
+    katex: document.querySelectorAll('.prose .katex').length,
+    btn: document.querySelector('.source-top .btn-source').textContent
+  }));
+  check(/^[\x20-\x7E’‘“”—–]+$/.test(en.title), 'EN switch shows the English title: ' + en.title);
+  check(en.heads[0] === '1. Setup and Core Question' && en.katex > 5, 'EN detailed keeps depth and renders math');
+  check(en.seg === 'Accessible' && /Read Original Source/.test(en.btn), 'EN UI labels (Accessible / Read Original Source ↗)');
+  await page.click('.reading-bar .mini');            // 中/EN toggle inside the reading bar
+  await page.waitForFunction(() => document.documentElement.lang === 'zh-CN');
+  await page.click('.seg [data-depth="accessible"]');
+  check(await page.locator('.prose .katex').count() === 0 && (await page.locator('.prose h2').count()) >= 3, 'accessible version: story sections, no formulas');
+
+  // font size
+  const fs0 = await page.evaluate(() => getComputedStyle(document.querySelector('.prose')).fontSize);
+  await page.click('.reading-bar .mini >> nth=2');
+  const fs1 = await page.evaluate(() => getComputedStyle(document.querySelector('.prose')).fontSize);
+  check(fs0 === '17px' && fs1 === '18px', `A+ enlarges body text (${fs0} → ${fs1})`);
+  await page.click('.reading-bar .mini >> nth=1');
+
+  check(errors.length === 0, 'no console errors online' + (errors.length ? ': ' + errors.join(' | ') : ''));
+  return { ctx, page, errors, firstId: await page.evaluate(() => (location.hash.match(/#\/a\/(.+)$/) || [])[1]) };
+}
+
+async function phaseC(browser, base) {
+  console.log('\nC. GitHub sync (mocked api.github.com)');
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  const errors = [];
+  watchConsole(page, errors);
+  const calls = [];
+  let fileContent = null, fileSha = null, putCount = 0, failNextPut = false;
+  await ctx.route('https://api.github.com/**', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    calls.push(req.method() + ' ' + url.pathname + url.search + ' auth=' + (req.headers()['authorization'] || ''));
+    const json = (status, obj) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(obj) });
+    if (req.method() === 'GET' && url.pathname === '/repos/me/reader/contents/feedback.json') {
+      if (!fileContent) return json(404, { message: 'Not Found' });
+      return json(200, { type: 'file', encoding: 'base64', sha: fileSha, content: Buffer.from(fileContent, 'utf8').toString('base64').replace(/(.{60})/g, '$1\n') });
+    }
+    if (req.method() === 'GET' && url.pathname === '/repos/me/reader') return json(200, { full_name: 'me/reader' });
+    if (req.method() === 'GET' && url.pathname === '/repos/me/reader/branches/main') return json(200, { name: 'main' });
+    if (req.method() === 'PUT' && url.pathname === '/repos/me/reader/contents/feedback.json') {
+      const body = JSON.parse(req.postData());
+      if (failNextPut) { failNextPut = false; return json(409, { message: 'sha mismatch' }); }
+      if (fileSha && body.sha !== fileSha) return json(409, { message: 'sha mismatch' });
+      if (!fileSha && body.sha) return json(422, { message: 'sha given for new file' });
+      putCount++;
+      fileContent = Buffer.from(body.content, 'base64').toString('utf8');
+      fileSha = 'sha' + putCount;
+      return json(putCount === 1 ? 201 : 200, { content: { sha: fileSha } });
+    }
+    return json(404, { message: 'unexpected ' + req.method() + ' ' + url.pathname });
+  });
+
+  await page.goto(base);
+  await page.waitForSelector('.toc-item');
+  await page.evaluate(() => localStorage.setItem('bs.gh', JSON.stringify({ owner: 'me', repo: 'reader', branch: 'main', path: 'feedback.json', token: 'github_pat_TESTTOKEN' })));
+  const ids = await page.$$eval('.toc-item', (els) => els.map((e) => e.getAttribute('data-id')));
+
+  // first event: like + a tag + note → file is created
+  await page.goto(base + '#/a/' + ids[0]);
+  await page.waitForSelector('.feedback');
+  await page.click('.fb-tag[data-tag="直觉很棒"]');
+  await page.click('.vote[data-vote="like"]');
+  await page.fill('.fb-note', '想看更多这种');
+  await page.locator('.fb-note').press('Enter');
+  const q1 = await page.evaluate(() => JSON.parse(localStorage.getItem('bs.queue') || '[]'));
+  check(q1.length === 1 && q1[0].vote === 'like' && q1[0].tags[0] === '直觉很棒' && q1[0].note === '想看更多这种', 'vote + tag + note queued as one event');
+  check(await page.locator('.masthead [data-action="sync"] .badge').innerText() === '1', 'header badge shows 1 pending');
+  await page.click('.masthead [data-action="sync"]');
+  await page.waitForFunction(() => /已同步 1 条/.test(document.getElementById('toast').textContent), null, { timeout: 8000 });
+  const f1 = JSON.parse(fileContent);
+  check(f1.schema === 1 && f1.events.length === 1 && f1.events[0].article_id === ids[0], 'feedback.json created with 1 event');
+  const ev = f1.events[0];
+  const keys = ['id', 'article_id', 'vote', 'tags', 'note', 'ts', 'topic', 'title', 'source_title', 'source_url', 'selection_mode', 'lang', 'depth', 'client'];
+  check(keys.every((k) => k in ev), 'event has every contract field');
+  check(/\n$/.test(fileContent) && /^\{\n  "schema"/.test(fileContent), 'file written as pretty JSON with trailing newline');
+  check(await page.evaluate(() => JSON.parse(localStorage.getItem('bs.queue') || '[]').length) === 0, 'queue cleared after sync');
+  check(calls.every((c) => /auth=Bearer github_pat_TESTTOKEN$/.test(c)), 'every API call carries the Bearer token');
+  check(calls.some((c) => /^GET \/repos\/me\/reader\/contents\/feedback\.json\?ref=main/.test(c)), 'contents GET uses ?ref=<branch>');
+
+  // second event + forced 409 on the first PUT → refetch and merge
+  await page.goto(base + '#/a/' + ids[4]);
+  await page.waitForSelector('.feedback');
+  await page.click('.vote[data-vote="dislike"]');
+  await page.click('.vote[data-vote="like"]');       // replaces the unsynced dislike
+  const q2 = await page.evaluate(() => JSON.parse(localStorage.getItem('bs.queue') || '[]'));
+  check(q2.length === 1 && q2[0].vote === 'like', 'a newer vote replaces the unsynced one');
+  failNextPut = true;
+  await page.click('.feedback .fb-status .btn');
+  await page.waitForFunction(() => /已同步 1 条/.test(document.getElementById('toast').textContent), null, { timeout: 8000 });
+  const f2 = JSON.parse(fileContent);
+  check(f2.events.length === 2 && f2.events[0].ts <= f2.events[1].ts, 'second sync merged into existing file after a 409 retry');
+  check(calls.filter((c) => /^PUT/.test(c)).length === 3, 'PUT attempted 3 times in total (1 + 409 + retry)');
+
+  // sync with nothing pending
+  await page.click('.masthead [data-action="sync"]');
+  await page.waitForFunction(() => /没有待同步/.test(document.getElementById('toast').textContent));
+  check(true, 'sync with an empty queue says there is nothing to sync');
+
+  // settings modal: token stored locally, never rendered in clear by default
+  await page.click('.masthead [data-action="settings"]');
+  await page.waitForSelector('.modal-card');
+  check(await page.locator('.modal-card input[type="password"]').count() === 1, 'token field is a password input');
+  await page.click('.modal-close');
+  check(await page.locator('.modal').count() === 0, 'settings modal closes');
+
+  const consoleDump = errors.join('\n');
+  check(consoleDump.indexOf('TESTTOKEN') === -1, 'token never printed to the console');
+  // Chromium logs every non-2xx fetch ("Failed to load resource"); the mocked 404 (file not yet
+  // created) and 409 (conflict) are expected here, so only app-level errors count.
+  const appErrors = errors.filter((e) => !/Failed to load resource: the server responded with a status of (404|409)/.test(e));
+  check(appErrors.length === 0, 'no app errors during sync' + (appErrors.length ? ': ' + appErrors.join(' | ') : ''));
+  await ctx.close();
+}
+
+async function screenshots(browser, base) {
+  console.log('\nS. screenshots → docs/screenshots/');
+  fs.mkdirSync(SHOTS, { recursive: true });
+  const mk = async (opts, setup) => {
+    const ctx = await browser.newContext(Object.assign({ deviceScaleFactor: 2, serviceWorkers: 'block' }, opts));
+    await ctx.addInitScript(setup);
+    return ctx;
+  };
+  // 1) phone, light, home
+  let ctx = await mk({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: 'light' },
+    () => { localStorage.setItem('bs.theme', 'light'); localStorage.setItem('bs.lang', 'zh'); });
+  let page = await ctx.newPage();
+  await page.goto(base);
+  await page.waitForSelector('.toc-item');
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: path.join(SHOTS, 'home-mobile-light.png') });
+  await ctx.close();
+
+  // 2) phone, dark, detailed article with math
+  ctx = await mk({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: 'dark' },
+    () => { localStorage.setItem('bs.theme', 'dark'); localStorage.setItem('bs.depth', 'detailed'); localStorage.setItem('bs.lang', 'zh'); });
+  page = await ctx.newPage();
+  await page.goto(base + '#/a/sample-stat-fdr');
+  await page.waitForSelector('.prose .katex');
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => {
+    const h = document.querySelectorAll('.prose h2')[1];
+    window.scrollTo(0, h.getBoundingClientRect().top + window.pageYOffset - 70);
+  });
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: path.join(SHOTS, 'article-mobile-dark.png') });
+  await ctx.close();
+
+  // 3) desktop, light, English detailed article
+  ctx = await mk({ viewport: { width: 1280, height: 860 }, colorScheme: 'light' },
+    () => { localStorage.setItem('bs.theme', 'light'); localStorage.setItem('bs.depth', 'detailed'); localStorage.setItem('bs.lang', 'en'); });
+  page = await ctx.newPage();
+  await page.goto(base + '#/a/sample-econ-persuasion');
+  await page.waitForSelector('.prose .katex');
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: path.join(SHOTS, 'article-desktop-light-en.png') });
+  await ctx.close();
+  for (const f of fs.readdirSync(SHOTS)) { console.log('  wrote ' + f + ' (' + fs.statSync(path.join(SHOTS, f)).size + ' B)'); }
+}
+
+async function startCopyServer() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-copy-'));
+  // Keep the original mtimes: http.server's Last-Modified has 1 s granularity, so a copy and a
+  // rewrite in the same second would be answered with 304 and the update would never show.
+  fs.cpSync(SITE, path.join(dir, MOUNT), { recursive: true, dereference: true, preserveTimestamps: true });
+  const port = await freePort();
+  const proc = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1', '--directory', dir], { stdio: 'ignore' });
+  const base = `http://127.0.0.1:${port}/${MOUNT}/`;
+  for (let i = 0; i < 50; i++) {
+    try { const r = await fetch(base); if (r.ok) break; } catch (e) { /* not yet */ }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return { proc, base, dir, site: path.join(dir, MOUNT) };
+}
+
+async function phaseD(browser) {
+  console.log('\nD. daily update (scratch copy of the site)');
+  const srv = await startCopyServer();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  watchConsole(page, errors);
+  try {
+    await page.goto(srv.base);
+    await page.waitForSelector('.toc-item');
+    await page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 15000 });
+    const warmed = await pollPage(page, async () => {
+      const keys = (await (await caches.open('bs-data-v1')).keys()).map((k) => k.url);
+      return keys.some((u) => /archive\/2026-12\.json\?v=/.test(u));
+    });
+    check(warmed, 'first visit caches the current shard');
+
+    // Publish "tomorrow's" data: new title in articles.json and a new shard version.
+    const idxPath = path.join(srv.site, 'data', 'articles.json');
+    const shardPath = path.join(srv.site, 'data', 'archive', '2026-12.json');
+    const idx = JSON.parse(fs.readFileSync(idxPath, 'utf8'));
+    const shard = JSON.parse(fs.readFileSync(shardPath, 'utf8'));
+    const NEW_TITLE = '更新后的标题：数据已刷新';
+    idx.articles[0].zh.title = NEW_TITLE;
+    idx.catalog[0].title_zh = NEW_TITLE;
+    shard.articles[0].zh.title = NEW_TITLE;
+    const shardText = JSON.stringify(shard);
+    const oldV = idx.shards[0].v;
+    idx.shards[0].v = 'v' + Date.now().toString(16);
+    idx.updated_at = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+    fs.writeFileSync(shardPath, shardText);
+    fs.writeFileSync(idxPath, JSON.stringify(idx));
+
+    // Next visit: SWR serves the cached copy first, then the worker notices the change.
+    await page.reload();
+    await page.waitForSelector('.toc-item');
+    await page.waitForFunction((t) => document.querySelector('.toc-item .toc-title').textContent === t, NEW_TITLE, { timeout: 15000 });
+    check(true, 'changed articles.json reaches the home page via DATA_UPDATED (no manual refresh)');
+    const shardKeys = await pollPage(page, async (v) => {
+      const keys = (await (await caches.open('bs-data-v1')).keys()).map((k) => k.url);
+      const list = keys.filter((u) => /archive\/2026-12\.json\?v=/.test(u));
+      return list.length === 1 && list[0].indexOf('v=' + v) !== -1 ? list : null;
+    }, idx.shards[0].v);
+    check(!!shardKeys, `new shard version cached, old one (${oldV}) pruned`);
+    const shardText2 = await page.evaluate(async (v) => {
+      const r = await fetch('data/archive/2026-12.json?v=' + v);
+      return (await r.json()).articles[0].zh.title;
+    }, idx.shards[0].v);
+    check(shardText2 === NEW_TITLE, 'shard served from cache has the new content');
+    // A page still holding yesterday's index asks for the old version: it is answered, but must
+    // neither be stored nor prune today's version.
+    await page.evaluate((v) => fetch('data/archive/2026-12.json?v=' + v).then((r) => r.text()), oldV);
+    const afterStale = await page.evaluate(async () => (await (await caches.open('bs-data-v1')).keys())
+      .map((k) => k.url).filter((u) => /archive\/2026-12\.json/.test(u)));
+    check(afterStale.length === 1 && afterStale[0].indexOf('v=' + idx.shards[0].v) !== -1,
+      "a stale request for yesterday's shard version does not replace today's: " + afterStale.map((u) => u.replace(/^.*\?/, '?')).join(', '));
+
+    // New app shell: bump BUILD in sw.js → new worker installs, page offers a reload.
+    const swPath = path.join(srv.site, 'sw.js');
+    fs.writeFileSync(swPath, fs.readFileSync(swPath, 'utf8').replace(/const BUILD = "[^"]*";/, 'const BUILD = "e2e-next";'));
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r && r.update()));
+    await page.waitForFunction(() => /已更新|Updated/.test(document.getElementById('toast').textContent), null, { timeout: 15000 });
+    check(true, 'new sw.js BUILD activates and shows "已更新，轻触刷新"');
+    // controllerchange fires before the new worker's activate handler runs (spec: Activate step 9
+    // precedes the activate event), so wait for the cleanup rather than checking at once.
+    const shellCaches = await pollPage(page, async () => {
+      const shell = (await caches.keys()).filter((c) => c.indexOf('bs-shell-') === 0);
+      return shell.length === 1 && shell[0] === 'bs-shell-e2e-next' ? shell : null;
+    }, null, 10000);
+    check(!!shellCaches, 'old shell cache deleted on activate' + (shellCaches ? ': ' + shellCaches.join(', ') : ''));
+    check(errors.length === 0, 'no console errors during updates' + (errors.length ? ': ' + errors.join(' | ') : ''));
+  } finally {
+    await ctx.close();
+    try { srv.proc.kill('SIGTERM'); } catch (e) { /* ignore */ }
+    try { fs.rmSync(srv.dir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+  }
+}
+
+async function phaseB(a, server) {
+  console.log('\nB. offline (server stopped + context offline)');
+  const { ctx, page, errors } = a;
+  server.proc.kill('SIGTERM');
+  await new Promise((r) => setTimeout(r, 300));
+  await ctx.setOffline(true);
+  errors.length = 0;
+
+  await page.goto(server.base + '#/');
+  await page.waitForSelector('.toc-item', { timeout: 10000 });
+  check(await page.locator('.toc-item').count() === 7, 'offline reload: home renders all 7 cards');
+  const bodyLen = await page.evaluate(() => document.body.innerText.length);
+  check(bodyLen > 400, 'offline reload: no white screen (' + bodyLen + ' chars of text)');
+
+  await page.goto(server.base + '#/a/sample-llm-collapse');
+  await page.waitForSelector('.reader-title', { timeout: 10000 });
+  await page.click('.seg [data-depth="detailed"]');
+  await page.waitForSelector('.prose .katex', { timeout: 10000 });
+  const m = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const loaded = [];
+    document.fonts.forEach((f) => { if (/KaTeX/.test(f.family) && f.status === 'loaded') loaded.push(f.family.replace(/"/g, '')); });
+    return {
+      katex: document.querySelectorAll('.prose .katex').length,
+      errors: document.querySelectorAll('.prose .katex-error').length,
+      fonts: Array.from(new Set(loaded))
+    };
+  });
+  check(m.katex > 5 && m.errors === 0, `offline article renders math (${m.katex} formulas, ${m.errors} errors)`);
+  check(m.fonts.indexOf('KaTeX_Main') !== -1 && m.fonts.indexOf('KaTeX_Math') !== -1, 'offline KaTeX fonts loaded from cache: ' + m.fonts.join(', '));
+
+  await page.click('.masthead [data-action="lang"]');
+  await page.waitForFunction(() => document.documentElement.lang === 'en');
+  check(await page.locator('.prose .katex').count() > 5, 'offline language switch keeps math');
+  await page.click('.masthead [data-action="lang"]');
+
+  // random draw skips read articles
+  const before = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('bs.read') || '{}')));
+  await page.click('.masthead [data-action="random"]');
+  await page.waitForFunction((prev) => {
+    const m = location.hash.match(/^#\/a\/(.+)$/);
+    return m && prev.indexOf(decodeURIComponent(m[1])) === -1 && document.querySelector('.reader-title');
+  }, before, { timeout: 5000 });
+  const drawn = await page.evaluate(() => decodeURIComponent(location.hash.slice(4)));
+  check(before.indexOf(drawn) === -1, `offline random draw picks an unread article (${drawn}; ${before.length} already read)`);
+  for (let i = 0; i < 8; i++) { await page.click('.masthead [data-action="random"]'); await page.waitForTimeout(120); }
+  const readAll = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('bs.read') || '{}')).length);
+  check(readAll === 7, 'repeated random draws walk through every article (' + readAll + '/7 read)');
+
+  // feedback while offline
+  await page.evaluate(() => localStorage.removeItem('bs.queue'));
+  await page.goto(server.base + '#/a/sample-econ-lemons');
+  await page.waitForSelector('.feedback');
+  await page.click('.vote[data-vote="dislike"]');
+  await page.click('.fb-tag[data-tag="太偏技术"]');
+  const q = await page.evaluate(() => JSON.parse(localStorage.getItem('bs.queue') || '[]'));
+  check(q.length === 1 && q[0].vote === 'dislike' && q[0].tags.indexOf('太偏技术') !== -1, 'offline 👎 + tag stored in the local queue');
+  check(await page.locator('.masthead [data-action="sync"] .badge').innerText() === '1', 'offline: sync badge shows 1');
+  await page.evaluate(() => localStorage.setItem('bs.gh', JSON.stringify({ owner: 'me', repo: 'reader', token: 'x' })));
+  await page.click('.masthead [data-action="sync"]');
+  await page.waitForFunction(() => /离线/.test(document.getElementById('toast').textContent), null, { timeout: 4000 });
+  check(true, 'offline sync explains that feedback stays on the device');
+
+  await page.goto(server.base + '#/archive');
+  await page.waitForSelector('.row');
+  check(await page.locator('.row').count() === 7, 'offline archive lists 7 rows');
+
+  // dark mode
+  await page.goto(server.base + '#/');
+  await page.waitForSelector('.toc-item');
+  for (let i = 0; i < 3 && (await page.evaluate(() => document.documentElement.getAttribute('data-theme'))) !== 'dark'; i++) {
+    await page.click('.masthead [data-action="theme"]');
+  }
+  const dark = await page.evaluate(() => ({ theme: document.documentElement.getAttribute('data-theme'), bg: getComputedStyle(document.body).backgroundColor, fg: getComputedStyle(document.body).color }));
+  check(dark.theme === 'dark' && dark.bg === 'rgb(25, 24, 23)' && dark.fg === 'rgb(236, 234, 228)', `dark mode colours (${dark.bg} / ${dark.fg})`);
+
+  check(errors.filter((e) => !/net::ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(e)).length === 0,
+    'no console errors offline' + (errors.length ? ': ' + errors.join(' | ') : ''));
+  await ctx.close();
+}
+
+(async () => {
+  const server = await startServer();
+  console.log('serving ' + server.base);
+  const browser = await chromium.launch();
+  try {
+    const a = await phaseA(browser, server.base);
+    await phaseC(browser, server.base);
+    await phaseD(browser);
+    if (WANT_SHOTS) { await screenshots(browser, server.base); }
+    await phaseB(a, server);
+  } catch (e) {
+    failures.push('exception: ' + (e && e.stack || e));
+    console.log(e);
+  } finally {
+    await browser.close();
+    try { server.proc.kill('SIGTERM'); } catch (e) { /* already stopped */ }
+    try { fs.rmSync(server.dir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+  }
+  console.log(`\n${failures.length ? 'FAILED' : 'OK'}: ${passed} passed, ${failures.length} failed`);
+  if (failures.length) { failures.forEach((f) => console.log(' - ' + f)); process.exit(1); }
+})();

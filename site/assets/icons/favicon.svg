@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<style>
+  .bg{fill:#FAF9F5} .ink{fill:#1F1E1D} .acc{fill:#D97757} .hole{fill:#FAF9F5}
+  @media (prefers-color-scheme: dark){ .bg{fill:#191817} .ink{fill:#ECEAE4} .acc{fill:#E08668} .hole{fill:#191817} }
+</style>
+<rect class="bg" width="64" height="64" rx="14"/>
+<rect class="ink" x="5.38" y="29.70" width="53.25" height="4.61" rx="2.30"/>
+<rect class="acc" x="19.20" y="29.70" width="25.60" height="4.61"/>
+<circle class="ink" cx="19.20" cy="32" r="5.44"/><circle class="hole" cx="19.20" cy="32" r="2.88"/>
+<circle class="ink" cx="44.80" cy="32" r="5.44"/><circle class="hole" cx="44.80" cy="32" r="2.88"/>
+</svg>

@@ -1,0 +1,1474 @@
+/* Between Stations — app.js
+ * Offline-first single-page reader. ES5 + Promise/fetch so it runs on old iOS Safari.
+ * Data contract: see the docstring of pipeline/store.py (articles.json + monthly shards).
+ *
+ * localStorage keys (all prefixed "bs."):
+ *   bs.lang "zh"|"en"   bs.depth "accessible"|"detailed"   bs.theme "auto"|"light"|"dark"
+ *   bs.font  body px (14–24)   bs.filter "all"|"stat"|"econ"|"llm"
+ *   bs.read  {id: epochMs}     bs.fav {id: epochMs}
+ *   bs.votes {id: {vote, ts, tags, note, event, synced}}   (UI state of 👍/👎 per article)
+ *   bs.queue [feedback events not yet synced]
+ *   bs.gh    {owner, repo, branch, path, token}   (token never leaves the device except to api.github.com)
+ *   bs.lastSync ISO time of the last successful sync
+ */
+(function () {
+  'use strict';
+  if (window.__bsReady) { return; }
+  window.__bsReady = true;
+  if (window.__bsBootTimer) { clearTimeout(window.__bsBootTimer); }
+
+  var TOPICS = ['stat', 'econ', 'llm'];
+  var GH_API = 'https://api.github.com';
+  var KEYS = {
+    lang: 'bs.lang', depth: 'bs.depth', theme: 'bs.theme', font: 'bs.font', filter: 'bs.filter',
+    read: 'bs.read', fav: 'bs.fav', votes: 'bs.votes', queue: 'bs.queue', gh: 'bs.gh', lastSync: 'bs.lastSync'
+  };
+  var FONT_MIN = 14, FONT_MAX = 24, FONT_DEFAULT = 17;
+  var FB_TAGS = [
+    ['直觉很棒', 'Great intuition'],
+    ['讲得清楚', 'Clearly explained'],
+    ['很喜欢这个悖论', 'Love the paradox'],
+    ['太偏技术', 'Too technical'],
+    ['太浅了', 'Too shallow'],
+    ['不感兴趣的领域', 'Not my field']
+  ];
+  var TOPIC_NAMES = {
+    stat: { zh: ['统计', '统计', '统计与经典概念'], en: ['Stats', 'Statistics', 'Statistics & Classic Ideas'] },
+    econ: { zh: ['经济', '经济', '经济学理论与商业金融'], en: ['Econ', 'Economics', 'Economics, Business & Finance'] },
+    llm: { zh: ['AI', 'AI 前沿', 'AI 前沿与工业界工程'], en: ['AI', 'AI', 'AI Research & Engineering'] }
+  };
+
+  var I18N = {
+    zh: {
+      brand: '两站之间', brandSub: 'Between Stations', skip: '跳到正文', tools: '工具', filterLabel: '主题筛选',
+      all: '全部', random: '随机', randomLong: '随机换一篇', sync: '同步偏好', syncShort: '同步', settings: '设置',
+      themeAuto: '深浅色：跟随系统', themeLight: '深浅色：浅色', themeDark: '深浅色：深色', langSwitch: '切换语言 / Switch language',
+      today: '今日精选', nArticles: '{n} 篇', sampleNote: '以下为示例文章，用来预览排版与离线功能；首次自动更新后会被每日精选替换。',
+      noneInFilter: '这一天没有这个主题的文章。', prevEditions: '往期', allEditions: '全部往期 →',
+      favorites: '收藏', allFavorites: '全部收藏 →', noFavorites: '还没有收藏。在文章里点 ☆ 即可收藏。',
+      archiveTitle: '往期目录', favoritesTitle: '我的收藏', emptyLibrary: '书库还是空的。等待第一次自动更新。',
+      read: '已读', fav: '收藏', unfav: '取消收藏', favOn: '★ 已收藏', favOff: '☆ 收藏',
+      back: '返回目录', accessible: '科普版', detailed: '进阶版', versionLabel: '阅读版本',
+      fontSmaller: '缩小字号', fontLarger: '放大字号', sourceInfo: '原文信息', origTitle: '原题',
+      editorNote: '主编按', modeExploit: '偏好精选', modeExplore: '随机探索',
+      modeExploitHelp: '按你的阅读画像挑选', modeExploreHelp: '刻意跳出你的偏好，拓宽视野',
+      readPaper: '查看原始论文 ↗', readPost: '原文链接 ↗', related: '相关论文 ↗',
+      evidenceAbstract: '本文依据摘要与元数据撰写，未读取全文。', sample: '示例', minRead: '约 {n} 分钟', etAl: ' 等',
+      fbTitle: '这篇怎么样？', like: '👍 喜欢', dislike: '👎 不感兴趣', fbNotePh: '一句话反馈（可选）',
+      fbChooseVote: '先选 👍 或 👎，标签和一句话会一起保存。', fbSaved: '已暂存在本机，待同步', fbSynced: '已同步到 GitHub',
+      fbQueue: '本机共 {n} 条待同步', fbQueueOthers: '本机另有 {n} 条待同步', syncNow: '同步偏好', notFound: '找不到这篇文章',
+      notFoundBody: '它可能已从书库移除，或离线书库还没有更新。', backHome: '回到目录', loading: '正在加载…',
+      loadFailTitle: '暂时无法打开书库', offlineFirst: '首次使用需要联网打开一次，之后在地铁里也能离线阅读。',
+      loadFailBody: '读取文章数据失败，请稍后重试。', retry: '重试',
+      allRead: '这个主题已全部读完，从全部文章中随机抽取', allReadAll: '全部读完了！随机重温一篇',
+      newArticles: '有新内容', show: '查看', updatedRefreshed: '已载入最新内容', appUpdated: '已更新，轻触刷新', reload: '刷新',
+      offlineNow: '当前离线：反馈已保存在本机，出站有网后再同步', noPending: '没有待同步的反馈',
+      needSetup: '请先在设置里填写 GitHub 仓库和 Token', syncing: '正在同步…', syncOk: '已同步 {n} 条反馈',
+      syncAlready: '已是最新，无需同步', err401: 'Token 无效或已过期（401）。请在设置里更新。',
+      err403: '没有权限（403）：Token 需要对该仓库有 Contents 读写权限。', errRepo: '找不到仓库或分支（404），或 Token 无权访问它。请检查设置。',
+      errRate: 'GitHub 接口限流，请稍后再试。', errConflict: '文件同时被修改，重试仍失败，请稍后再同步。',
+      errNetwork: '网络错误，反馈仍保存在本机。', errBadJson: '仓库里的反馈文件不是合法 JSON，为避免覆盖已停止同步。',
+      errNotFile: '设置的路径不是文件，请检查“文件路径”。', errGeneric: '同步失败：',
+      settingsTitle: '设置', setSync: 'GitHub 同步', owner: '仓库所有者', repo: '仓库名', branch: '分支', path: '文件路径',
+      token: 'Fine-grained Token', showToken: '显示', hideToken: '隐藏', clearToken: '清除',
+      tokenHelp: 'Token 只保存在这台设备的浏览器里（localStorage），只会发送给 api.github.com，绝不会写进网页代码或仓库。请在 GitHub → Settings → Developer settings → Fine-grained tokens 创建：Repository access 只选这一个仓库，Permissions 只开 Contents: Read and write。',
+      save: '保存', test: '测试连接', saved: '已保存', testing: '正在测试…',
+      testOk: '已连接 {repo}。反馈文件{file}；写权限会在第一次同步时验证。', fileExists: '已存在', fileMissing: '尚不存在（首次同步时创建）',
+      setReading: '阅读', fontSize: '正文字号', defaultDepth: '默认版本', language: '语言',
+      setData: '本机数据', pendingCount: '待同步反馈', lastSync: '上次同步', never: '从未', dataUpdated: '内容更新于',
+      offlineBuild: '离线版本', clearRead: '清除已读标记', clearReadConfirm: '确定清除所有已读标记吗？', readCleared: '已清除已读标记',
+      close: '关闭', colophon: '两站之间 · 离线可读 · 内容更新于 {d}', colophonSample: '（当前为示例内容）',
+      favAdded: '已收藏', favRemoved: '已取消收藏', unknownError: '出了点问题'
+    },
+    en: {
+      brand: 'Between Stations', brandSub: '两站之间', skip: 'Skip to content', tools: 'Tools', filterLabel: 'Filter by topic',
+      all: 'All', random: 'Random', randomLong: 'Random article', sync: 'Sync feedback', syncShort: 'Sync', settings: 'Settings',
+      themeAuto: 'Theme: system', themeLight: 'Theme: light', themeDark: 'Theme: dark', langSwitch: 'Switch language / 切换语言',
+      today: "Today's Selection", nArticles: '{n} articles', sampleNote: 'These are sample articles for previewing the layout and offline features. The first automated edition replaces them.',
+      noneInFilter: 'No articles on this topic in this edition.', prevEditions: 'Previous editions', allEditions: 'All editions →',
+      favorites: 'Favorites', allFavorites: 'All favorites →', noFavorites: 'No favorites yet. Tap ☆ on an article to save it.',
+      archiveTitle: 'Archive', favoritesTitle: 'Favorites', emptyLibrary: 'The library is empty — waiting for the first automated edition.',
+      read: 'Read', fav: 'Save', unfav: 'Remove from favorites', favOn: '★ Saved', favOff: '☆ Save',
+      back: 'Back to contents', accessible: 'Accessible', detailed: 'Detailed', versionLabel: 'Version',
+      fontSmaller: 'Smaller text', fontLarger: 'Larger text', sourceInfo: 'Source', origTitle: 'Original title',
+      editorNote: "Editor's note", modeExploit: 'Picked for you', modeExplore: 'Exploration',
+      modeExploitHelp: 'Chosen to match your reading profile', modeExploreHelp: 'Deliberately outside your usual taste',
+      readPaper: 'Read Original Source ↗', readPost: 'Read Original Source ↗', related: 'Related paper ↗',
+      evidenceAbstract: 'Written from the abstract and metadata; the full text was not available.', sample: 'Sample', minRead: '{n} min read', etAl: ' et al.',
+      fbTitle: 'How was this one?', like: '👍 Like', dislike: '👎 Not for me', fbNotePh: 'One-line note (optional)',
+      fbChooseVote: 'Pick 👍 or 👎 first — tags and your note are saved with it.', fbSaved: 'Saved on this device — waiting to sync', fbSynced: 'Synced to GitHub',
+      fbQueue: '{n} waiting to sync on this device', fbQueueOthers: '{n} more waiting to sync on this device', syncNow: 'Sync feedback', notFound: 'Article not found',
+      notFoundBody: 'It may have been removed, or the offline library has not updated yet.', backHome: 'Back to contents', loading: 'Loading…',
+      loadFailTitle: "Can't open the library right now", offlineFirst: 'The first visit needs a connection; after that everything works offline.',
+      loadFailBody: "Couldn't load the article data. Please try again.", retry: 'Retry',
+      allRead: "You've read everything in this topic — drawing from all articles", allReadAll: "You've read everything — here's one to revisit",
+      newArticles: 'New articles', show: 'Show', updatedRefreshed: 'Loaded the latest articles', appUpdated: 'Updated — tap to reload', reload: 'Reload',
+      offlineNow: "You're offline. Feedback stays on this device; sync when you're back online.", noPending: 'Nothing to sync',
+      needSetup: 'Add your GitHub repository and token in Settings first', syncing: 'Syncing…', syncOk: 'Synced {n} feedback items',
+      syncAlready: 'Already up to date', err401: 'Token invalid or expired (401). Update it in Settings.',
+      err403: 'Permission denied (403): the token needs Contents read & write on this repository.', errRepo: 'Repository or branch not found (404), or the token cannot access it. Check Settings.',
+      errRate: 'GitHub rate limit reached — try again later.', errConflict: 'The file changed at the same time; please sync again shortly.',
+      errNetwork: 'Network error — your feedback is still saved here.', errBadJson: 'The feedback file in the repository is not valid JSON; sync stopped to avoid overwriting it.',
+      errNotFile: 'The configured path is not a file. Check "File path".', errGeneric: 'Sync failed: ',
+      settingsTitle: 'Settings', setSync: 'GitHub sync', owner: 'Owner', repo: 'Repository', branch: 'Branch', path: 'File path',
+      token: 'Fine-grained token', showToken: 'Show', hideToken: 'Hide', clearToken: 'Clear',
+      tokenHelp: 'The token is stored only in this browser (localStorage) and is sent only to api.github.com — never into the site code or the repository. Create it under GitHub → Settings → Developer settings → Fine-grained tokens: select only this repository and grant only Contents: Read and write.',
+      save: 'Save', test: 'Test connection', saved: 'Saved', testing: 'Testing…',
+      testOk: 'Connected to {repo}. Feedback file {file}; write access is checked on the first sync.', fileExists: 'exists', fileMissing: 'does not exist yet (created on first sync)',
+      setReading: 'Reading', fontSize: 'Text size', defaultDepth: 'Default version', language: 'Language',
+      setData: 'On this device', pendingCount: 'Feedback waiting to sync', lastSync: 'Last sync', never: 'never', dataUpdated: 'Content updated',
+      offlineBuild: 'Offline build', clearRead: 'Clear read marks', clearReadConfirm: 'Clear all read marks?', readCleared: 'Read marks cleared',
+      close: 'Close', colophon: 'Between Stations · works offline · updated {d}', colophonSample: ' (sample content)',
+      favAdded: 'Saved to favorites', favRemoved: 'Removed from favorites', unknownError: 'Something went wrong'
+    }
+  };
+
+  var WD_ZH = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+  var WD_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var MON_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+  // ------------------------------------------------------------------ storage
+
+  var store = (function () {
+    var mem = {}, ok = false;
+    try { var k = '__bs_probe'; window.localStorage.setItem(k, '1'); window.localStorage.removeItem(k); ok = true; } catch (e) { ok = false; }
+    return {
+      get: function (key, dflt) {
+        var v = null;
+        try { v = ok ? window.localStorage.getItem(key) : (mem.hasOwnProperty(key) ? mem[key] : null); } catch (e) { v = null; }
+        return v == null ? dflt : v;
+      },
+      set: function (key, val) {
+        try { if (ok) { window.localStorage.setItem(key, val); } else { mem[key] = val; } } catch (e) { mem[key] = val; }
+      },
+      del: function (key) { try { if (ok) { window.localStorage.removeItem(key); } } catch (e) { /* ignore */ } delete mem[key]; },
+      getJSON: function (key, dflt) {
+        var v = this.get(key, null);
+        if (v == null) { return dflt; }
+        try { var p = JSON.parse(v); return p == null ? dflt : p; } catch (e) { return dflt; }
+      },
+      setJSON: function (key, val) { this.set(key, JSON.stringify(val)); }
+    };
+  })();
+
+  // ------------------------------------------------------------------ state
+
+  function clampFont(n) { n = parseInt(n, 10); return n >= FONT_MIN && n <= FONT_MAX ? n : FONT_DEFAULT; }
+  var S = {
+    lang: store.get(KEYS.lang, 'zh') === 'en' ? 'en' : 'zh',
+    depth: store.get(KEYS.depth, 'accessible') === 'detailed' ? 'detailed' : 'accessible',
+    theme: (function (v) { return v === 'light' || v === 'dark' ? v : 'auto'; })(store.get(KEYS.theme, 'auto')),
+    font: clampFont(store.get(KEYS.font, FONT_DEFAULT)),
+    filter: (function (v) { return v === 'stat' || v === 'econ' || v === 'llm' ? v : 'all'; })(store.get(KEYS.filter, 'all')),
+    index: null, byId: {}, cat: {}, shards: {}, shardLoads: {},
+    route: { name: 'home' }, routeKey: null, current: null, drafts: {}, syncing: false, modal: null,
+    swReg: null, warmGen: 0, build: null
+  };
+  var scrollMem = {};
+
+  // ------------------------------------------------------------------ helpers
+
+  function t(key, vars) {
+    var s = I18N[S.lang][key];
+    if (s == null) { s = I18N.zh[key]; }
+    if (s == null) { s = key; }
+    if (vars) { for (var k in vars) { if (vars.hasOwnProperty(k)) { s = s.split('{' + k + '}').join(String(vars[k])); } } }
+    return s;
+  }
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+  function append(el, c) {
+    if (c == null || c === false) { return; }
+    if (Object.prototype.toString.call(c) === '[object Array]') { for (var i = 0; i < c.length; i++) { append(el, c[i]); } return; }
+    el.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
+  }
+  function h(tag, attrs) {
+    var el = document.createElement(tag);
+    if (attrs) {
+      for (var k in attrs) {
+        if (!attrs.hasOwnProperty(k)) { continue; }
+        var v = attrs[k];
+        if (v == null || v === false) { continue; }
+        if (k === 'class') { el.className = v; }
+        else if (k === 'text') { el.textContent = v; }
+        else if (k.slice(0, 2) === 'on' && typeof v === 'function') { el.addEventListener(k.slice(2), v); }
+        else { el.setAttribute(k, v === true ? '' : String(v)); }
+      }
+    }
+    for (var i = 2; i < arguments.length; i++) { append(el, arguments[i]); }
+    return el;
+  }
+  function mount(node) {
+    var main = $('#main');
+    main.textContent = '';
+    main.appendChild(node);
+  }
+  function idle(fn, timeout) {
+    if (window.requestIdleCallback) { return window.requestIdleCallback(function () { fn(); }, { timeout: timeout || 4000 }); }
+    return setTimeout(fn, 700);
+  }
+  function nowISO() { return new Date().toISOString(); }
+  function randHex(n) {
+    var out = '', c = window.crypto || window.msCrypto;
+    if (c && c.getRandomValues) {
+      var a = new Uint8Array(n);
+      c.getRandomValues(a);
+      for (var i = 0; i < a.length; i++) { out += ('0' + a[i].toString(16)).slice(-2); }
+      return out;
+    }
+    for (var j = 0; j < n; j++) { out += ('0' + Math.floor(Math.random() * 256).toString(16)).slice(-2); }
+    return out;
+  }
+  function safeUrl(u) { return typeof u === 'string' && /^https?:\/\/[^\s]+$/i.test(u) ? u : null; }
+  function articleHref(id) { return '#/a/' + encodeURIComponent(id); }
+
+  function parseDay(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || '');
+    return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
+  }
+  function fmtDateLong(s) {
+    var d = parseDay(s);
+    if (!d) { return s || ''; }
+    if (S.lang === 'zh') { return d.getUTCFullYear() + '年' + (d.getUTCMonth() + 1) + '月' + d.getUTCDate() + '日 · ' + WD_ZH[d.getUTCDay()]; }
+    return WD_EN[d.getUTCDay()] + ', ' + MON_EN[d.getUTCMonth()] + ' ' + d.getUTCDate() + ', ' + d.getUTCFullYear();
+  }
+  function fmtDateShort(s) {
+    var d = parseDay(s);
+    if (!d) { return s || ''; }
+    if (S.lang === 'zh') { return (d.getUTCMonth() + 1) + '月' + d.getUTCDate() + '日'; }
+    return MON_EN[d.getUTCMonth()].slice(0, 3) + ' ' + d.getUTCDate();
+  }
+  function fmtDateTime(iso) {
+    if (!iso) { return t('never'); }
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) { return iso; }
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  function topicName(tp, level) { var n = TOPIC_NAMES[tp]; return n ? n[S.lang][level] : (tp || ''); }
+  function titleOf(a) {
+    if (a[S.lang] && a[S.lang].title) { return a[S.lang].title; }
+    if (S.lang === 'en') { return a.title_en || a.title_zh || (a.zh && a.zh.title) || ''; }
+    return a.title_zh || a.title_en || (a.en && a.en.title) || '';
+  }
+  function summaryOf(a) { return (a[S.lang] && a[S.lang].summary) || ''; }
+  function venueShortOf(a) { var s = a.source || {}; return s.venue_short || s.venue || a.venue_short || ''; }
+  function yearOf(a) { return (a.source && a.source.year) || a.year || ''; }
+  function modeBadge(mode) {
+    if (mode !== 'exploit' && mode !== 'explore') { return null; }
+    return h('span', {
+      class: 'mode mode-' + mode,
+      title: mode === 'exploit' ? t('modeExploitHelp') : t('modeExploreHelp')
+    }, mode === 'exploit' ? t('modeExploit') : t('modeExplore'));
+  }
+  function sep() { return h('span', { class: 'sep', 'aria-hidden': 'true' }, '·'); }
+
+  // ------------------------------------------------------------------ local reading state
+
+  function readMap() { var m = store.getJSON(KEYS.read, {}); return m && typeof m === 'object' ? m : {}; }
+  function favMap() { var m = store.getJSON(KEYS.fav, {}); return m && typeof m === 'object' ? m : {}; }
+  function markRead(id) { var m = readMap(); if (!m[id]) { m[id] = Date.now(); store.setJSON(KEYS.read, m); } }
+  function toggleFav(id) {
+    var m = favMap(), on;
+    if (m[id]) { delete m[id]; on = false; } else { m[id] = Date.now(); on = true; }
+    store.setJSON(KEYS.fav, m);
+    return on;
+  }
+  function getQueue() { var q = store.getJSON(KEYS.queue, []); return Object.prototype.toString.call(q) === '[object Array]' ? q : []; }
+  function setQueue(q) { store.setJSON(KEYS.queue, q); updateSyncBadge(); }
+  function getVotes() { var v = store.getJSON(KEYS.votes, {}); return v && typeof v === 'object' ? v : {}; }
+  function setVotes(v) { store.setJSON(KEYS.votes, v); }
+  function ghConfig() {
+    var c = store.getJSON(KEYS.gh, {}) || {};
+    var guess = guessRepo();
+    return {
+      owner: c.owner || guess.owner || '',
+      repo: c.repo || guess.repo || '',
+      branch: c.branch || 'main',
+      path: c.path || 'feedback.json',
+      token: c.token || ''
+    };
+  }
+  function guessRepo() {
+    var host = location.hostname || '';
+    var m = /^([A-Za-z0-9-]+)\.github\.io$/i.exec(host);
+    if (!m) { return {}; }
+    var seg = (location.pathname || '/').split('/').filter(Boolean)[0];
+    return { owner: m[1], repo: seg || (m[1] + '.github.io') };
+  }
+
+  // ------------------------------------------------------------------ data
+
+  function setIndex(idx) {
+    S.index = idx;
+    S.cat = {};
+    S.byId = {};
+    S.shards = {};
+    S.shardLoads = {};
+    var i;
+    for (i = 0; i < (idx.catalog || []).length; i++) { S.cat[idx.catalog[i].id] = idx.catalog[i]; }
+    for (i = 0; i < (idx.articles || []).length; i++) { S.byId[idx.articles[i].id] = idx.articles[i]; }
+    for (i = 0; i < (idx.shards || []).length; i++) { S.shards[idx.shards[i].month] = idx.shards[i]; }
+  }
+
+  function loadIndex() {
+    return fetch('data/articles.json', { credentials: 'same-origin' }).then(function (r) {
+      if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+      return r.json();
+    }).then(function (idx) {
+      if (!idx || !idx.catalog || !idx.editions) { throw new Error('Invalid articles.json'); }
+      setIndex(idx);
+      return idx;
+    });
+  }
+
+  function shardUrl(s) { return s.path + '?v=' + encodeURIComponent(s.v || ''); }
+
+  function loadShard(month) {
+    var s = S.shards[month];
+    if (!s) { return Promise.resolve(null); }
+    if (!S.shardLoads[month]) {
+      S.shardLoads[month] = fetch(shardUrl(s), { credentials: 'same-origin' }).then(function (r) {
+        if (!r.ok) { throw new Error('HTTP ' + r.status); }
+        return r.json();
+      }).then(function (data) {
+        var list = (data && data.articles) || [];
+        for (var i = 0; i < list.length; i++) { if (!S.byId[list[i].id]) { S.byId[list[i].id] = list[i]; } }
+        return data;
+      });
+      S.shardLoads[month].catch(function () { delete S.shardLoads[month]; });
+    }
+    return S.shardLoads[month];
+  }
+
+  function getArticle(id) {
+    if (S.byId[id]) { return Promise.resolve(S.byId[id]); }
+    var c = S.cat[id];
+    if (!c) { return Promise.resolve(null); }
+    return loadShard(c.shard).then(function () { return S.byId[id] || null; });
+  }
+
+  // Fetch every shard through the service worker once, so the whole library is offline.
+  // A newer call (e.g. after DATA_UPDATED brought a new index) supersedes an older pass, so
+  // shard versions from yesterday's index are not requested once today's is known.
+  function warmShards() {
+    if (!S.index || !S.index.shards) { return; }
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) { return; }
+    if (navigator.onLine === false) { return; }
+    var gen = ++S.warmGen;
+    var list = S.index.shards.slice();
+    (function next() {
+      if (gen !== S.warmGen) { return; }
+      var s = list.shift();
+      if (!s) { return; }
+      fetch(shardUrl(s), { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.arrayBuffer() : null; })
+        .catch(function () { return null; })
+        .then(function () { setTimeout(next, 120); });
+    })();
+  }
+
+  // ------------------------------------------------------------------ header & chrome
+
+  function applyTheme() {
+    var root = document.documentElement;
+    root.setAttribute('data-theme', S.theme);
+    var metas = $all('meta[name="theme-color"]');
+    for (var i = 0; i < metas.length; i++) {
+      var light = /light/.test(metas[i].getAttribute('media') || '');
+      var color = S.theme === 'dark' ? '#191817' : (S.theme === 'light' ? '#FAF9F5' : (light ? '#FAF9F5' : '#191817'));
+      metas[i].setAttribute('content', color);
+    }
+  }
+  function applyLang() {
+    var root = document.documentElement;
+    root.setAttribute('lang', S.lang === 'en' ? 'en' : 'zh-CN');
+    root.setAttribute('data-lang', S.lang);
+    document.title = S.lang === 'en' ? 'Between Stations · 两站之间' : '两站之间 · Between Stations';
+  }
+  function applyFont() { document.documentElement.style.setProperty('--fs', S.font + 'px'); }
+
+  function updateHeader() {
+    $all('[data-i18n]').forEach(function (el) { el.textContent = t(el.getAttribute('data-i18n')); });
+    $all('[data-i18n-aria]').forEach(function (el) { el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria'))); });
+    var langBtn = $('[data-action="lang"]');
+    if (langBtn) {
+      langBtn.setAttribute('aria-label', t('langSwitch'));
+      $('.lang-zh', langBtn).className = 'lang-opt lang-zh' + (S.lang === 'zh' ? ' on' : '');
+      $('.lang-en', langBtn).className = 'lang-opt lang-en' + (S.lang === 'en' ? ' on' : '');
+    }
+    var themeBtn = $('[data-action="theme"]');
+    if (themeBtn) {
+      var label = S.theme === 'dark' ? t('themeDark') : (S.theme === 'light' ? t('themeLight') : t('themeAuto'));
+      themeBtn.setAttribute('aria-label', label);
+      themeBtn.setAttribute('title', label);
+    }
+    var setBtn = $('[data-action="settings"]');
+    if (setBtn) { setBtn.setAttribute('aria-label', t('settings')); setBtn.setAttribute('title', t('settings')); }
+    var syncBtn = $('[data-action="sync"]');
+    if (syncBtn) { syncBtn.setAttribute('aria-label', t('sync')); syncBtn.setAttribute('title', t('sync')); }
+    $all('.chip').forEach(function (c) {
+      var f = c.getAttribute('data-filter');
+      c.textContent = f === 'all' ? t('all') : topicName(f, 0);
+      c.setAttribute('aria-pressed', f === S.filter ? 'true' : 'false');
+    });
+    updateSyncBadge();
+  }
+
+  function updateSyncBadge() {
+    var n = getQueue().length;
+    $all('[data-action="sync"] .badge').forEach(function (b) {
+      b.textContent = String(n);
+      if (n > 0) { b.removeAttribute('hidden'); } else { b.setAttribute('hidden', ''); }
+    });
+    if (S.fbRefresh) { S.fbRefresh(); }
+  }
+
+  function updateColophon() {
+    var c = $('#colophon');
+    if (!c || !S.index) { return; }
+    var ed = S.index.editions && S.index.editions[0];
+    c.textContent = '';
+    c.appendChild(h('p', null, t('colophon', { d: fmtDateTime(S.index.updated_at) }) + (ed && ed.sample ? t('colophonSample') : '')));
+  }
+
+  var toastTimer = null;
+  function toast(msg, opts) {
+    opts = opts || {};
+    var el = $('#toast');
+    if (!el) { return; }
+    el.textContent = '';
+    el.appendChild(h('span', null, msg));
+    if (opts.action && opts.onAction) {
+      el.appendChild(h('button', {
+        type: 'button', class: 'toast-action',
+        onclick: function () { hideToast(); opts.onAction(); }
+      }, opts.action));
+    }
+    el.removeAttribute('hidden');
+    clearTimeout(toastTimer);
+    var ms = opts.ms === undefined ? 3200 : opts.ms;
+    if (ms > 0) { toastTimer = setTimeout(hideToast, ms); }
+  }
+  function hideToast() { var el = $('#toast'); if (el) { el.setAttribute('hidden', ''); } }
+
+  // ------------------------------------------------------------------ views: lists
+
+  function tocItem(a, rm, fm) {
+    var href = articleHref(a.id), read = !!rm[a.id], fav = !!fm[a.id];
+    var venue = venueShortOf(a), year = yearOf(a);
+    var favBtn = h('button', {
+      type: 'button', class: 'fav-btn', 'aria-pressed': fav ? 'true' : 'false',
+      'aria-label': fav ? t('unfav') : t('fav'), title: fav ? t('unfav') : t('fav')
+    }, fav ? '★' : '☆');
+    favBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      var on = toggleFav(a.id);
+      favBtn.textContent = on ? '★' : '☆';
+      favBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      favBtn.setAttribute('aria-label', on ? t('unfav') : t('fav'));
+      toast(on ? t('favAdded') : t('favRemoved'), { ms: 1600 });
+    });
+    var meta = h('div', { class: 'toc-meta' },
+      h('span', { class: 'toc-date' }, fmtDateShort(a.date)), sep(),
+      h('span', { class: 'toc-topic' }, topicName(a.topic, 1)),
+      venue ? [sep(), h('span', { class: 'toc-venue' }, venue + (year ? ' ' + year : ''))] : null,
+      modeBadge(a.selection_mode),
+      a.sample ? h('span', { class: 'tag-sample' }, t('sample')) : null,
+      read ? h('span', { class: 'read-mark' }, '✓ ' + t('read')) : null
+    );
+    var lead = summaryOf(a);
+    var item = h('article', { class: 'toc-item' + (read ? ' is-read' : ''), 'data-id': a.id, 'data-topic': a.topic },
+      meta,
+      h('h3', { class: 'toc-title' }, h('a', { href: href }, titleOf(a))),
+      lead ? h('p', { class: 'toc-lead' }, lead) : null,
+      favBtn
+    );
+    item.addEventListener('click', function (ev) {
+      var tgt = ev.target;
+      if (tgt && tgt.closest && tgt.closest('a,button')) { return; }
+      location.hash = href;
+    });
+    return item;
+  }
+
+  function row(c, rm) {
+    var read = !!rm[c.id];
+    return h('a', { class: 'row' + (read ? ' is-read' : ''), href: articleHref(c.id), 'data-id': c.id },
+      h('span', { class: 'row-topic' }, topicName(c.topic, 0)),
+      h('span', { class: 'row-title' }, titleOf(c)),
+      h('span', { class: 'row-venue' }, venueShortOf(c)),
+      read ? h('span', { class: 'row-mark', title: t('read') }, '✓') : null
+    );
+  }
+
+  function passesFilter(c) { return S.filter === 'all' || c.topic === S.filter; }
+
+  function editionRows(ed, rm) {
+    var out = [];
+    for (var i = 0; i < ed.ids.length; i++) {
+      var c = S.cat[ed.ids[i]];
+      if (c && passesFilter(c)) { out.push(row(c, rm)); }
+    }
+    return out;
+  }
+
+  function viewHome() {
+    var idx = S.index, ed = idx.editions && idx.editions[0];
+    var wrap = h('div', { class: 'home' });
+    if (!ed) {
+      wrap.appendChild(h('div', { class: 'notice' }, h('h2', null, t('today')), h('p', null, t('emptyLibrary'))));
+      mount(wrap);
+      return;
+    }
+    var rm = readMap(), fm = favMap();
+    var items = [];
+    for (var i = 0; i < ed.ids.length; i++) {
+      var a = S.byId[ed.ids[i]] || S.cat[ed.ids[i]];
+      if (a) { items.push(a); }
+    }
+    wrap.appendChild(h('header', { class: 'page-head' },
+      h('h1', { class: 'page-title' }, t('today')),
+      h('p', { class: 'page-sub' }, fmtDateLong(ed.date) + ' · ' + t('nArticles', { n: items.length }))
+    ));
+    if (ed.sample) { wrap.appendChild(h('p', { class: 'note' }, t('sampleNote'))); }
+
+    var shown = 0;
+    TOPICS.forEach(function (tp) {
+      if (S.filter !== 'all' && S.filter !== tp) { return; }
+      var group = items.filter(function (x) { return x.topic === tp; });
+      if (!group.length) { return; }
+      shown += group.length;
+      wrap.appendChild(h('section', { class: 'toc-section', 'data-topic': tp, 'aria-label': topicName(tp, 2) },
+        h('h2', { class: 'section-label' }, h('span', null, topicName(tp, 2)), h('span', { class: 'count' }, t('nArticles', { n: group.length }))),
+        group.map(function (x) { return tocItem(x, rm, fm); })
+      ));
+    });
+    if (!shown) { wrap.appendChild(h('p', { class: 'empty' }, t('noneInFilter'))); }
+
+    wrap.appendChild(h('div', { class: 'cta-row' },
+      h('button', { type: 'button', class: 'btn btn-primary', onclick: drawRandom }, t('randomLong'))));
+
+    var prev = (idx.editions || []).slice(1, 6);
+    if (prev.length) {
+      var block = h('section', { class: 'list-block' },
+        h('h2', { class: 'list-head' }, h('span', null, t('prevEditions')), h('a', { href: '#/archive' }, t('allEditions'))));
+      prev.forEach(function (e) {
+        var rows = editionRows(e, rm);
+        if (!rows.length) { return; }
+        block.appendChild(h('h3', { class: 'ed-date' }, fmtDateLong(e.date)));
+        append(block, rows);
+      });
+      wrap.appendChild(block);
+    }
+    wrap.appendChild(favoritesBlock(rm, fm, 5));
+    mount(wrap);
+  }
+
+  function favoriteEntries(fm) {
+    var ids = Object.keys(fm).filter(function (id) { return !!S.cat[id]; });
+    ids.sort(function (x, y) { return fm[y] - fm[x]; });
+    return ids.map(function (id) { return S.cat[id]; });
+  }
+
+  function favoritesBlock(rm, fm, limit) {
+    var favs = favoriteEntries(fm);
+    var block = h('section', { class: 'list-block' },
+      h('h2', { class: 'list-head' }, h('span', null, t('favorites')),
+        limit && favs.length > limit ? h('a', { href: '#/favorites' }, t('allFavorites')) : null));
+    if (!favs.length) { block.appendChild(h('p', { class: 'empty' }, t('noFavorites'))); }
+    append(block, (limit ? favs.slice(0, limit) : favs).map(function (c) { return row(c, rm); }));
+    return block;
+  }
+
+  function viewArchive() {
+    var rm = readMap();
+    var wrap = h('div', { class: 'archive' },
+      h('header', { class: 'page-head' }, h('h1', { class: 'page-title' }, t('archiveTitle')),
+        h('p', { class: 'page-sub' }, t('nArticles', { n: (S.index.catalog || []).filter(passesFilter).length }))));
+    var any = false;
+    (S.index.editions || []).forEach(function (e) {
+      var rows = editionRows(e, rm);
+      if (!rows.length) { return; }
+      any = true;
+      wrap.appendChild(h('h3', { class: 'ed-date' }, fmtDateLong(e.date)));
+      append(wrap, rows);
+    });
+    if (!any) { wrap.appendChild(h('p', { class: 'empty' }, t('noneInFilter'))); }
+    mount(wrap);
+  }
+
+  function viewFavorites() {
+    var rm = readMap(), fm = favMap();
+    var wrap = h('div', { class: 'favorites' },
+      h('header', { class: 'page-head' }, h('h1', { class: 'page-title' }, t('favoritesTitle'))));
+    var favs = favoriteEntries(fm);
+    if (!favs.length) { wrap.appendChild(h('p', { class: 'empty' }, t('noFavorites'))); }
+    append(wrap, favs.map(function (c) { return row(c, rm); }));
+    mount(wrap);
+  }
+
+  // ------------------------------------------------------------------ views: article
+
+  function bodyText(a) {
+    var L = S.lang, O = L === 'zh' ? 'en' : 'zh', D = S.depth, E = D === 'accessible' ? 'detailed' : 'accessible';
+    return (a[L] && a[L][D]) || (a[L] && a[L][E]) || (a[O] && a[O][D]) || (a[O] && a[O][E]) || '';
+  }
+
+  function readingMinutes(a) {
+    var txt = window.BSMarkdown ? window.BSMarkdown.plainText(bodyText(a)) : bodyText(a);
+    if (S.lang === 'zh') {
+      var cjk = (txt.match(/[㐀-鿿]/g) || []).length;
+      var words = (txt.match(/[A-Za-z0-9]+/g) || []).length;
+      return Math.max(1, Math.round((cjk + words * 1.5) / 420));
+    }
+    return Math.max(1, Math.round((txt.match(/[A-Za-z0-9’']+/g) || []).length / 230));
+  }
+
+  function renderProse(container, a) {
+    container.textContent = '';
+    container.setAttribute('lang', S.lang === 'en' ? 'en' : 'zh-CN');
+    var src = bodyText(a);
+    if (window.BSMarkdown) {
+      window.BSMarkdown.render(src, container, { katex: window.katex || null });
+    } else {
+      container.appendChild(h('p', null, src));
+    }
+  }
+
+  function fmtAuthors(list) {
+    if (!list || !list.length) { return ''; }
+    if (list.length > 4) { return list.slice(0, 4).join(', ') + t('etAl'); }
+    return list.join(', ');
+  }
+
+  function sourceBlock(a, where) {
+    var s = a.source || {};
+    var box = h('section', { class: 'source source-' + where, 'aria-label': t('sourceInfo') });
+    if (where === 'bottom') { box.appendChild(h('h2', { class: 'source-head' }, t('sourceInfo'))); }
+    var when = '';
+    if (s.kind === 'post' && /^\d{4}-\d{2}-\d{2}$/.test(s.published || '') && !/-01-01$/.test(s.published)) { when = s.published; }
+    else if (s.year) { when = String(s.year); }
+    box.appendChild(h('p', { class: 'source-venue' },
+      h('span', { class: 'venue' }, s.venue || s.venue_short || ''),
+      when ? ' · ' + when : '',
+      modeBadge(a.selection_mode)));
+    if (s.authors && s.authors.length) { box.appendChild(h('p', { class: 'source-authors' }, fmtAuthors(s.authors))); }
+    if (s.institutions && s.institutions.length) { box.appendChild(h('p', { class: 'source-inst' }, s.institutions.slice(0, 4).join(' · '))); }
+    if (s.title) { box.appendChild(h('p', { class: 'source-title' }, h('span', { class: 'label' }, t('origTitle')), s.title)); }
+    if (where === 'top') {
+      var reason = S.lang === 'en' ? (a.editor_reason_en || a.editor_reason) : (a.editor_reason || a.editor_reason_en);
+      if (reason) { box.appendChild(h('p', { class: 'editor-note' }, h('span', { class: 'label' }, t('editorNote')), reason)); }
+    } else {
+      var ids = [];
+      if (s.doi) { ids.push('DOI ' + s.doi); }
+      if (s.arxiv_id) { ids.push('arXiv ' + s.arxiv_id); }
+      if (ids.length) { box.appendChild(h('p', { class: 'evidence' }, ids.join(' · '))); }
+    }
+    var url = safeUrl(a.source_url), rel = safeUrl(s.related_url);
+    var actions = h('p', { class: 'source-actions' });
+    if (url) {
+      actions.appendChild(h('a', {
+        class: 'btn btn-source', href: url, target: '_blank', rel: 'noopener noreferrer'
+      }, s.kind === 'post' ? t('readPost') : t('readPaper')));
+    }
+    if (rel && rel !== url) {
+      actions.appendChild(h('a', {
+        class: 'btn', href: rel, target: '_blank', rel: 'noopener noreferrer', title: s.related_title || ''
+      }, t('related')));
+    }
+    if (actions.firstChild) { box.appendChild(actions); }
+    if (a.evidence === 'abstract') { box.appendChild(h('p', { class: 'evidence' }, t('evidenceAbstract'))); }
+    return box;
+  }
+
+  function readingBar(a) {
+    var seg = h('div', { class: 'seg', role: 'group', 'aria-label': t('versionLabel') },
+      ['accessible', 'detailed'].map(function (d) {
+        return h('button', {
+          type: 'button', 'data-depth': d, 'aria-pressed': S.depth === d ? 'true' : 'false',
+          onclick: function () { setDepth(d); }
+        }, t(d));
+      }));
+    return h('div', { class: 'reading-bar' },
+      h('div', { class: 'rb-left' },
+        h('a', { class: 'rb-back', href: '#/', 'aria-label': t('back'), title: t('back') }, '←'),
+        seg),
+      h('div', { class: 'rb-right' },
+        h('button', { type: 'button', class: 'mini', 'aria-label': t('langSwitch'), onclick: toggleLang }, S.lang === 'zh' ? 'EN' : '中'),
+        h('button', { type: 'button', class: 'mini', 'aria-label': t('fontSmaller'), title: t('fontSmaller'), onclick: function () { setFont(S.font - 1); } }, 'A−'),
+        h('button', { type: 'button', class: 'mini', 'aria-label': t('fontLarger'), title: t('fontLarger'), onclick: function () { setFont(S.font + 1); } }, 'A+'))
+    );
+  }
+
+  // feedback ---------------------------------------------------------
+
+  function pendingEventFor(id) {
+    var q = getQueue();
+    for (var i = q.length - 1; i >= 0; i--) { if (q[i].article_id === id) { return q[i]; } }
+    return null;
+  }
+
+  function draftFor(a) {
+    if (!S.drafts[a.id]) {
+      var p = pendingEventFor(a.id), v = getVotes()[a.id];
+      var src = p || v || {};
+      S.drafts[a.id] = { tags: (src.tags || []).slice(), note: src.note || '' };
+    }
+    return S.drafts[a.id];
+  }
+
+  function makeEvent(a, vote, draft) {
+    return {
+      id: 'fb-' + Date.now().toString(36) + '-' + randHex(6),
+      article_id: a.id,
+      vote: vote,
+      tags: draft.tags.slice(),
+      note: (draft.note || '').slice(0, 120),
+      ts: nowISO(),
+      topic: a.topic,
+      title: (a.zh && a.zh.title) || (a.en && a.en.title) || '',
+      source_title: (a.source && a.source.title) || '',
+      source_url: a.source_url || '',
+      selection_mode: a.selection_mode || null,
+      lang: S.lang,
+      depth: S.depth,
+      client: 'web'
+    };
+  }
+
+  // Record (or replace the unsynced) feedback event for this article.
+  function recordFeedback(a, vote) {
+    var draft = draftFor(a);
+    var ev = makeEvent(a, vote, draft);
+    var q = getQueue().filter(function (e) { return e.article_id !== a.id; });
+    q.push(ev);
+    setQueue(q);
+    var vm = getVotes();
+    vm[a.id] = { vote: vote, ts: ev.ts, tags: ev.tags, note: ev.note, event: ev.id, synced: false };
+    setVotes(vm);
+  }
+
+  // Tags / note changed after voting: update the unsynced event in place, or queue a new one.
+  function updateFeedbackDetails(a) {
+    var vm = getVotes(), rec = vm[a.id];
+    if (!rec || !rec.vote) { return false; }
+    var draft = draftFor(a), q = getQueue(), found = false;
+    for (var i = 0; i < q.length; i++) {
+      if (q[i].article_id === a.id) {
+        q[i].tags = draft.tags.slice();
+        q[i].note = (draft.note || '').slice(0, 120);
+        q[i].ts = nowISO();
+        found = true;
+      }
+    }
+    if (found) {
+      setQueue(q);
+      rec.tags = draft.tags.slice();
+      rec.note = draft.note;
+      setVotes(vm);
+    } else {
+      recordFeedback(a, rec.vote);
+    }
+    return true;
+  }
+
+  function feedbackBlock(a) {
+    var box = h('section', { class: 'feedback', 'aria-label': t('fbTitle') });
+    box.appendChild(h('h2', { class: 'fb-title' }, t('fbTitle')));
+    var draft = draftFor(a);
+    var status = h('span', { class: 'fb-state' });
+    var hint = h('p', { class: 'fb-hint', hidden: true }, t('fbChooseVote'));
+
+    function currentVote() { var r = getVotes()[a.id]; return r ? r.vote : null; }
+    function statusText() {
+      var v = currentVote(), rec = getVotes()[a.id], n = getQueue().length, mine = !!pendingEventFor(a.id);
+      if (v && mine) { return t('fbSaved') + ' · ' + t('fbQueue', { n: n }); }
+      if (v && rec && rec.synced) { return t('fbSynced') + (n ? ' · ' + t('fbQueueOthers', { n: n }) : ''); }
+      return n ? t('fbQueue', { n: n }) : '';
+    }
+    function paint() {
+      var v = currentVote();
+      $all('.vote', box).forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-vote') === v ? 'true' : 'false'); });
+      $all('.fb-tag', box).forEach(function (b) { b.setAttribute('aria-pressed', draft.tags.indexOf(b.getAttribute('data-tag')) !== -1 ? 'true' : 'false'); });
+      status.textContent = statusText();
+      if (v) { hint.setAttribute('hidden', ''); }
+    }
+    function refresh() { paint(); updateSyncBadge(); }
+    S.fbRefresh = function () { if (document.body.contains(box)) { paint(); } else { S.fbRefresh = null; } };
+
+    var votes = h('div', { class: 'fb-votes' },
+      h('button', { type: 'button', class: 'vote', 'data-vote': 'like', onclick: function () { recordFeedback(a, 'like'); refresh(); } }, t('like')),
+      h('button', { type: 'button', class: 'vote', 'data-vote': 'dislike', onclick: function () { recordFeedback(a, 'dislike'); refresh(); } }, t('dislike')));
+    box.appendChild(votes);
+
+    var tags = h('div', { class: 'fb-tags' });
+    FB_TAGS.forEach(function (pair) {
+      tags.appendChild(h('button', {
+        type: 'button', class: 'fb-tag', 'data-tag': pair[0],
+        onclick: function () {
+          var k = draft.tags.indexOf(pair[0]);
+          if (k === -1) { draft.tags.push(pair[0]); } else { draft.tags.splice(k, 1); }
+          if (!updateFeedbackDetails(a)) { hint.removeAttribute('hidden'); }
+          refresh();
+        }
+      }, S.lang === 'en' ? pair[1] : pair[0]));
+    });
+    box.appendChild(tags);
+
+    var noteTimer = null;
+    var note = h('input', {
+      type: 'text', class: 'fb-note', maxlength: '120', placeholder: t('fbNotePh'), 'aria-label': t('fbNotePh'),
+      autocomplete: 'off', enterkeyhint: 'done'
+    });
+    note.value = draft.note || '';
+    function commitNote() {
+      clearTimeout(noteTimer);
+      draft.note = note.value.slice(0, 120);
+      if (!updateFeedbackDetails(a) && draft.note) { hint.removeAttribute('hidden'); }
+      refresh();
+    }
+    note.addEventListener('input', function () {
+      draft.note = note.value.slice(0, 120);
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(commitNote, 900);
+    });
+    note.addEventListener('change', commitNote);
+    note.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { note.blur(); } });
+    box.appendChild(note);
+    box.appendChild(hint);
+
+    box.appendChild(h('div', { class: 'fb-status' },
+      status,
+      h('button', { type: 'button', class: 'btn', onclick: syncNow }, t('syncNow'))));
+    setTimeout(refresh, 0);
+    return box;
+  }
+
+  function articleNav(a) {
+    var fm = favMap(), on = !!fm[a.id];
+    var favBtn = h('button', { type: 'button', class: 'btn', 'aria-pressed': on ? 'true' : 'false' }, on ? t('favOn') : t('favOff'));
+    favBtn.addEventListener('click', function () {
+      var now = toggleFav(a.id);
+      favBtn.textContent = now ? t('favOn') : t('favOff');
+      favBtn.setAttribute('aria-pressed', now ? 'true' : 'false');
+    });
+    return h('nav', { class: 'article-nav', 'aria-label': t('tools') },
+      favBtn,
+      h('button', { type: 'button', class: 'btn btn-primary', onclick: drawRandom }, t('randomLong')),
+      h('a', { class: 'btn', href: '#/' }, t('back')));
+  }
+
+  function buildArticle(a) {
+    var wrap = h('article', { class: 'reader', 'data-id': a.id, lang: S.lang === 'en' ? 'en' : 'zh-CN' });
+    wrap.appendChild(h('a', { class: 'back-link', href: '#/' }, '← ' + t('back')));
+    wrap.appendChild(h('div', { class: 'kicker' },
+      h('span', { class: 'topic-name' }, topicName(a.topic, 2)),
+      h('span', { class: 'sep', 'aria-hidden': 'true' }, '·'),
+      h('span', { class: 'reading-time' }, t('minRead', { n: readingMinutes(a) })),
+      a.sample ? h('span', { class: 'tag-sample' }, t('sample')) : null));
+    wrap.appendChild(h('h1', { class: 'reader-title' }, titleOf(a)));
+    var lead = summaryOf(a);
+    if (lead) { wrap.appendChild(h('p', { class: 'reader-lead' }, lead)); }
+    wrap.appendChild(sourceBlock(a, 'top'));
+    wrap.appendChild(readingBar(a));
+    var prose = h('div', { class: 'prose', id: 'prose' });
+    renderProse(prose, a);
+    wrap.appendChild(prose);
+    wrap.appendChild(h('div', { class: 'end-mark', 'aria-hidden': 'true' }, '· · ·'));
+    wrap.appendChild(sourceBlock(a, 'bottom'));
+    wrap.appendChild(feedbackBlock(a));
+    wrap.appendChild(articleNav(a));
+    return wrap;
+  }
+
+  function viewArticle(id, opts) {
+    opts = opts || {};
+    var token = {};
+    S.articleToken = token;
+    if (!opts.keepView) { mount(h('div', { class: 'skeleton' }, t('loading'))); }
+    getArticle(id).then(function (a) {
+      if (S.articleToken !== token) { return; }
+      if (!a) {
+        S.current = null;
+        mount(h('div', { class: 'notice' }, h('h2', null, t('notFound')), h('p', null, t('notFoundBody')),
+          h('a', { class: 'btn btn-primary', href: '#/' }, t('backHome'))));
+        return;
+      }
+      S.current = a;
+      markRead(a.id);
+      var stuck = opts.keepView ? barIsStuck() : false;
+      var y = window.pageYOffset;
+      mount(buildArticle(a));
+      document.title = titleOf(a) + ' · ' + (S.lang === 'en' ? 'Between Stations' : '两站之间');
+      if (opts.keepView) {
+        if (stuck) { scrollToProse(); } else { window.scrollTo(0, y); }
+      } else {
+        window.scrollTo(0, 0);
+      }
+    }).catch(function (err) {
+      if (S.articleToken !== token) { return; }
+      showLoadError(err, function () { viewArticle(id); });
+    });
+  }
+
+  function barIsStuck() {
+    var bar = $('.reading-bar');
+    if (!bar) { return false; }
+    return bar.getBoundingClientRect().top <= 1 && window.pageYOffset > 40;
+  }
+  function scrollToProse() {
+    var prose = $('#prose'), bar = $('.reading-bar');
+    if (!prose) { return; }
+    var top = prose.getBoundingClientRect().top + window.pageYOffset - (bar ? bar.offsetHeight : 0) - 6;
+    window.scrollTo(0, Math.max(0, top));
+  }
+
+  function setDepth(d) {
+    if (d !== 'accessible' && d !== 'detailed') { return; }
+    var changed = d !== S.depth;
+    S.depth = d;
+    store.set(KEYS.depth, d);
+    $all('.seg [data-depth]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-depth') === d ? 'true' : 'false'); });
+    var prose = $('#prose');
+    if (!changed || !prose || !S.current) { return; }
+    var stuck = barIsStuck();
+    renderProse(prose, S.current);
+    var rt = $('.reading-time');
+    if (rt) { rt.textContent = t('minRead', { n: readingMinutes(S.current) }); }
+    if (stuck) { scrollToProse(); }
+  }
+
+  function setFont(n) {
+    S.font = Math.max(FONT_MIN, Math.min(FONT_MAX, n));
+    store.set(KEYS.font, String(S.font));
+    applyFont();
+    var v = $('.font-val');
+    if (v) { v.textContent = S.font + 'px'; }
+  }
+
+  function toggleLang() {
+    S.lang = S.lang === 'zh' ? 'en' : 'zh';
+    store.set(KEYS.lang, S.lang);
+    applyLang();
+    updateHeader();
+    updateColophon();
+    if (S.route.name === 'article' && S.current) { viewArticle(S.current.id, { keepView: true }); }
+    else { renderRoute({ restore: true }); }
+  }
+
+  function cycleTheme() {
+    S.theme = S.theme === 'auto' ? 'light' : (S.theme === 'light' ? 'dark' : 'auto');
+    store.set(KEYS.theme, S.theme);
+    applyTheme();
+    updateHeader();
+    toast(S.theme === 'dark' ? t('themeDark') : (S.theme === 'light' ? t('themeLight') : t('themeAuto')), { ms: 1400 });
+  }
+
+  function setFilter(f) {
+    S.filter = f;
+    store.set(KEYS.filter, f);
+    updateHeader();
+    if (S.route.name === 'article') { location.hash = '#/'; }
+    else { renderRoute({ restore: false }); }
+  }
+
+  // ------------------------------------------------------------------ random draw
+
+  function drawRandom() {
+    if (!S.index) { return; }
+    var cat = S.index.catalog || [];
+    var currentId = S.current && S.route.name === 'article' ? S.current.id : null;
+    var rm = readMap();
+    var pool = cat.filter(passesFilter);
+    var unread = pool.filter(function (c) { return !rm[c.id] && c.id !== currentId; });
+    var pick = null;
+    if (unread.length) {
+      pick = unread[Math.floor(Math.random() * unread.length)];
+    } else {
+      var anyUnread = cat.filter(function (c) { return !rm[c.id] && c.id !== currentId; });
+      if (anyUnread.length) {
+        toast(t('allRead'));
+        pick = anyUnread[Math.floor(Math.random() * anyUnread.length)];
+      } else {
+        var others = pool.filter(function (c) { return c.id !== currentId; });
+        if (!others.length) { others = cat.filter(function (c) { return c.id !== currentId; }); }
+        if (others.length) {
+          toast(t('allReadAll'));
+          pick = others[Math.floor(Math.random() * others.length)];
+        }
+      }
+    }
+    if (pick) { location.hash = articleHref(pick.id); }
+  }
+
+  // ------------------------------------------------------------------ GitHub sync
+
+  function b64ToUtf8(b64) {
+    var bin = window.atob(String(b64 || '').replace(/\s+/g, ''));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) { bytes[i] = bin.charCodeAt(i); }
+    if (window.TextDecoder) { return new TextDecoder('utf-8').decode(bytes); }
+    return decodeURIComponent(escape(bin));
+  }
+  function utf8ToB64(str) {
+    if (window.TextEncoder) {
+      var bytes = new TextEncoder().encode(str), bin = '';
+      for (var i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode.apply(null, Array.prototype.slice.call(bytes.subarray(i, i + 0x8000)));
+      }
+      return window.btoa(bin);
+    }
+    return window.btoa(unescape(encodeURIComponent(str)));
+  }
+  function ghHeaders(token, accept, json) {
+    var hd = { 'Authorization': 'Bearer ' + token, 'Accept': accept || 'application/vnd.github.object+json', 'X-GitHub-Api-Version': '2022-11-28' };
+    if (json) { hd['Content-Type'] = 'application/json'; }
+    return hd;
+  }
+  function repoUrl(cfg) { return GH_API + '/repos/' + encodeURIComponent(cfg.owner) + '/' + encodeURIComponent(cfg.repo); }
+  function contentsUrl(cfg) {
+    var p = String(cfg.path || 'feedback.json').split('/').filter(Boolean).map(encodeURIComponent).join('/');
+    return repoUrl(cfg) + '/contents/' + p;
+  }
+  function ghError(r, code) {
+    var e = new Error('GitHub HTTP ' + r.status);
+    e.status = r.status;
+    e.code = code || null;
+    if (r.status === 403 || r.status === 429) {
+      var rem = null;
+      try { rem = r.headers.get('x-ratelimit-remaining'); } catch (x) { rem = null; }
+      if (rem === '0' || r.status === 429) { e.code = 'rate'; }
+    }
+    return e;
+  }
+  function codedError(code) { var e = new Error(code); e.code = code; return e; }
+
+  function parseFeedback(txt) {
+    var data;
+    try { data = JSON.parse(txt); } catch (e) { throw codedError('badjson'); }
+    if (!data || typeof data !== 'object' || Object.prototype.toString.call(data) === '[object Array]') { throw codedError('badjson'); }
+    if (Object.prototype.toString.call(data.events) !== '[object Array]') { data.events = []; }
+    return data;
+  }
+
+  // Distinguish "file does not exist yet" from "repo/branch missing or no access".
+  function checkRepoAndBranch(cfg) {
+    return fetch(repoUrl(cfg), { headers: ghHeaders(cfg.token), cache: 'no-store' }).then(function (r) {
+      if (!r.ok) { throw ghError(r, r.status === 404 ? 'repo' : null); }
+      return fetch(repoUrl(cfg) + '/branches/' + encodeURIComponent(cfg.branch), { headers: ghHeaders(cfg.token), cache: 'no-store' });
+    }).then(function (r) {
+      if (!r.ok) { throw ghError(r, r.status === 404 ? 'repo' : null); }
+      return true;
+    });
+  }
+
+  function ghGetFile(cfg) {
+    var url = contentsUrl(cfg) + '?ref=' + encodeURIComponent(cfg.branch);
+    return fetch(url, { headers: ghHeaders(cfg.token), cache: 'no-store' }).then(function (r) {
+      if (r.status === 404) { return checkRepoAndBranch(cfg).then(function () { return { sha: null, data: null }; }); }
+      if (!r.ok) { throw ghError(r); }
+      return r.json().then(function (j) {
+        if (!j || (j.type && j.type !== 'file')) { throw codedError('notfile'); }
+        if (j.encoding === 'base64' && typeof j.content === 'string' && j.content.length) {
+          return { sha: j.sha, data: parseFeedback(b64ToUtf8(j.content)) };
+        }
+        // Files over 1 MB: the object media type omits the content — fetch the raw bytes.
+        return fetch(url, { headers: ghHeaders(cfg.token, 'application/vnd.github.raw+json'), cache: 'no-store' }).then(function (r2) {
+          if (!r2.ok) { throw ghError(r2); }
+          return r2.text();
+        }).then(function (txt) { return { sha: j.sha, data: parseFeedback(txt) }; });
+      });
+    });
+  }
+
+  function ghPutFile(cfg, data, sha, message) {
+    var body = { message: message, content: utf8ToB64(JSON.stringify(data, null, 2) + '\n'), branch: cfg.branch };
+    if (sha) { body.sha = sha; }
+    return fetch(contentsUrl(cfg), {
+      method: 'PUT', headers: ghHeaders(cfg.token, 'application/vnd.github+json', true), body: JSON.stringify(body), cache: 'no-store'
+    }).then(function (r) {
+      if (!r.ok) { throw ghError(r, r.status === 404 ? 'repo' : null); }
+      return r.json();
+    });
+  }
+
+  function byTs(x, y) { var a = String(x.ts || ''), b = String(y.ts || ''); return a < b ? -1 : (a > b ? 1 : 0); }
+
+  function syncErrorMessage(e) {
+    if (!e) { return t('errGeneric') + t('unknownError'); }
+    if (e.code === 'rate') { return t('errRate'); }
+    if (e.code === 'badjson') { return t('errBadJson'); }
+    if (e.code === 'notfile') { return t('errNotFile'); }
+    if (e.code === 'repo' || e.status === 404) { return t('errRepo'); }
+    if (e.status === 401) { return t('err401'); }
+    if (e.status === 403) { return t('err403'); }
+    if (e.status === 409 || e.status === 422) { return t('errConflict'); }
+    if (!e.status) { return t('errNetwork'); }
+    return t('errGeneric') + 'HTTP ' + e.status;
+  }
+
+  function setSyncBusy(busy) {
+    $all('[data-action="sync"]').forEach(function (b) { b.disabled = !!busy; b.setAttribute('aria-busy', busy ? 'true' : 'false'); });
+  }
+
+  function syncNow() {
+    if (S.syncing) { return; }
+    var cfg = ghConfig();
+    if (!cfg.owner || !cfg.repo || !cfg.token) { toast(t('needSetup')); openSettings(); return; }
+    var q = getQueue();
+    if (!q.length) { toast(t('noPending')); return; }
+    if (navigator.onLine === false) { toast(t('offlineNow'), { ms: 5000 }); return; }
+    S.syncing = true;
+    setSyncBusy(true);
+    toast(t('syncing'), { ms: 30000 });
+    var sent = JSON.parse(JSON.stringify(q));
+    var sentById = {};
+    sent.forEach(function (e) { sentById[e.id] = JSON.stringify(e); });
+
+    function attempt(n) {
+      return ghGetFile(cfg).then(function (res) {
+        var data = res.data || { schema: 1, events: [] };
+        var have = {};
+        data.events.forEach(function (e) { if (e && e.id) { have[e.id] = true; } });
+        var add = sent.filter(function (e) { return !have[e.id]; });
+        if (!add.length) { return 0; }
+        data.schema = data.schema || 1;
+        data.events = data.events.concat(add).sort(byTs);
+        return ghPutFile(cfg, data, res.sha, 'feedback: +' + add.length + ' from reader').then(function () { return add.length; });
+      }).catch(function (e) {
+        if (e && (e.status === 409 || e.status === 422) && n < 3) { return attempt(n + 1); }
+        throw e;
+      });
+    }
+
+    attempt(0).then(function (added) {
+      var rest = getQueue().filter(function (e) { return sentById[e.id] !== JSON.stringify(e); });
+      setQueue(rest);
+      var vm = getVotes();
+      for (var id in vm) {
+        if (vm.hasOwnProperty(id) && vm[id] && sentById[vm[id].event] && !rest.some(function (e) { return e.id === vm[id].event; })) {
+          vm[id].synced = true;
+        }
+      }
+      setVotes(vm);
+      store.set(KEYS.lastSync, nowISO());
+      toast(added ? t('syncOk', { n: added }) : t('syncAlready'));
+      refreshFeedbackUI();
+    }).catch(function (e) {
+      toast(syncErrorMessage(e), { ms: 7000 });
+    }).then(function () {
+      S.syncing = false;
+      setSyncBusy(false);
+      updateSyncBadge();
+    });
+  }
+
+  function refreshFeedbackUI() {
+    if (S.route.name === 'article' && S.current) {
+      var old = $('.feedback');
+      if (old && old.parentNode) {
+        delete S.drafts[S.current.id];
+        old.parentNode.replaceChild(feedbackBlock(S.current), old);
+      }
+    }
+    updateSyncBadge();
+  }
+
+  // ------------------------------------------------------------------ settings
+
+  function closeModal() {
+    if (!S.modal) { return; }
+    if (S.modal.parentNode) { S.modal.parentNode.removeChild(S.modal); }
+    S.modal = null;
+    document.removeEventListener('keydown', modalKeys);
+    var back = S.modalReturn;
+    S.modalReturn = null;
+    if (back && back.focus && document.body.contains(back)) { try { back.focus(); } catch (e) { /* ignore */ } }
+  }
+  function modalKeys(ev) { if (ev.key === 'Escape' || ev.key === 'Esc') { closeModal(); } }
+
+  function field(label, input) { return h('label', { class: 'field' }, h('span', { class: 'field-label' }, label), input); }
+  function textInput(value, extra) {
+    var attrs = { type: 'text', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' };
+    for (var k in extra || {}) { if (extra.hasOwnProperty(k)) { attrs[k] = extra[k]; } }
+    var el = h('input', attrs);
+    el.value = value || '';
+    return el;
+  }
+
+  function askBuild(cb) {
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller || !window.MessageChannel) { cb(null); return; }
+    var ch = new MessageChannel(), done = false;
+    ch.port1.onmessage = function (ev) { done = true; cb(ev.data && ev.data.build); };
+    setTimeout(function () { if (!done) { cb(null); } }, 1500);
+    try { navigator.serviceWorker.controller.postMessage({ type: 'VERSION' }, [ch.port2]); } catch (e) { cb(null); }
+  }
+
+  function openSettings() {
+    closeModal();
+    S.modalReturn = document.activeElement;
+    var cfg = ghConfig(), stored = store.getJSON(KEYS.gh, {}) || {};
+    var owner = textInput(cfg.owner, { placeholder: 'your-name' });
+    var repo = textInput(cfg.repo, { placeholder: 'between-stations' });
+    var branch = textInput(cfg.branch, { placeholder: 'main' });
+    var path = textInput(cfg.path, { placeholder: 'feedback.json' });
+    var token = textInput(stored.token || '', { type: 'password', placeholder: 'github_pat_…', autocomplete: 'off' });
+    var status = h('p', { class: 'set-status', role: 'status', 'aria-live': 'polite' });
+    var showBtn = h('button', { type: 'button', class: 'mini' }, t('showToken'));
+    showBtn.addEventListener('click', function () {
+      var hidden = token.getAttribute('type') === 'password';
+      token.setAttribute('type', hidden ? 'text' : 'password');
+      showBtn.textContent = hidden ? t('hideToken') : t('showToken');
+    });
+    var clearBtn = h('button', { type: 'button', class: 'mini' }, t('clearToken'));
+    clearBtn.addEventListener('click', function () {
+      token.value = '';
+      var c = store.getJSON(KEYS.gh, {}) || {};
+      delete c.token;
+      store.setJSON(KEYS.gh, c);
+      status.textContent = t('saved');
+    });
+
+    function collect() {
+      return {
+        owner: owner.value.replace(/^\s+|\s+$/g, ''),
+        repo: repo.value.replace(/^\s+|\s+$/g, '').replace(/\.git$/, ''),
+        branch: branch.value.replace(/^\s+|\s+$/g, '') || 'main',
+        path: path.value.replace(/^\s+|\s+$/g, '').replace(/^\/+/, '') || 'feedback.json',
+        token: token.value.replace(/^\s+|\s+$/g, '')
+      };
+    }
+    function save() { store.setJSON(KEYS.gh, collect()); status.textContent = t('saved'); }
+    function test() {
+      save();
+      var c = collect();
+      if (!c.owner || !c.repo || !c.token) { status.textContent = t('needSetup'); return; }
+      if (navigator.onLine === false) { status.textContent = t('offlineNow'); return; }
+      status.textContent = t('testing');
+      ghGetFile(c).then(function (res) {
+        status.textContent = t('testOk', { repo: c.owner + '/' + c.repo, file: res.sha ? t('fileExists') : t('fileMissing') });
+      }).catch(function (e) { status.textContent = syncErrorMessage(e); });
+    }
+
+    var fontVal = h('span', { class: 'val font-val' }, S.font + 'px');
+    var depthSeg = h('div', { class: 'seg', role: 'group', 'aria-label': t('defaultDepth') },
+      ['accessible', 'detailed'].map(function (d) {
+        return h('button', {
+          type: 'button', 'data-depth': d, 'aria-pressed': S.depth === d ? 'true' : 'false',
+          onclick: function () { setDepth(d); }
+        }, t(d));
+      }));
+    var langSeg = h('div', { class: 'seg', role: 'group', 'aria-label': t('language') },
+      h('button', { type: 'button', 'aria-pressed': S.lang === 'zh' ? 'true' : 'false', onclick: function () { if (S.lang !== 'zh') { toggleLang(); openSettings(); } } }, '中文'),
+      h('button', { type: 'button', 'aria-pressed': S.lang === 'en' ? 'true' : 'false', onclick: function () { if (S.lang !== 'en') { toggleLang(); openSettings(); } } }, 'English'));
+    var buildVal = h('span', { class: 'val' }, '—');
+    askBuild(function (b) { buildVal.textContent = b || '—'; });
+
+    var card = h('div', { class: 'modal-card' },
+      h('div', { class: 'modal-head' },
+        h('h2', { id: 'set-title' }, t('settingsTitle')),
+        h('button', { type: 'button', class: 'modal-close', 'aria-label': t('close'), onclick: closeModal }, '×')),
+      h('section', { class: 'set-section' },
+        h('h3', null, t('setSync')),
+        h('div', { class: 'field-row' }, field(t('owner'), owner), field(t('repo'), repo)),
+        h('div', { class: 'field-row' }, field(t('branch'), branch), field(t('path'), path)),
+        h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('token')),
+          h('span', { class: 'token-row' }, token, showBtn, clearBtn)),
+        h('p', { class: 'set-help' }, t('tokenHelp')),
+        status,
+        h('div', { class: 'set-actions' },
+          h('button', { type: 'button', class: 'btn btn-primary', onclick: save }, t('save')),
+          h('button', { type: 'button', class: 'btn', onclick: test }, t('test')),
+          h('button', { type: 'button', class: 'btn', onclick: function () { save(); closeModal(); syncNow(); } }, t('syncNow')))),
+      h('section', { class: 'set-section' },
+        h('h3', null, t('setReading')),
+        h('div', { class: 'set-line' }, h('span', null, t('fontSize')),
+          h('span', null,
+            h('button', { type: 'button', class: 'mini', 'aria-label': t('fontSmaller'), onclick: function () { setFont(S.font - 1); } }, 'A−'),
+            ' ', fontVal, ' ',
+            h('button', { type: 'button', class: 'mini', 'aria-label': t('fontLarger'), onclick: function () { setFont(S.font + 1); } }, 'A+'))),
+        h('div', { class: 'set-line' }, h('span', null, t('defaultDepth')), depthSeg),
+        h('div', { class: 'set-line' }, h('span', null, t('language')), langSeg)),
+      h('section', { class: 'set-section' },
+        h('h3', null, t('setData')),
+        h('div', { class: 'set-line' }, h('span', null, t('pendingCount')), h('span', { class: 'val' }, String(getQueue().length))),
+        h('div', { class: 'set-line' }, h('span', null, t('lastSync')), h('span', { class: 'val' }, fmtDateTime(store.get(KEYS.lastSync, '')))),
+        h('div', { class: 'set-line' }, h('span', null, t('dataUpdated')), h('span', { class: 'val' }, S.index ? fmtDateTime(S.index.updated_at) : '—')),
+        h('div', { class: 'set-line' }, h('span', null, t('offlineBuild')), buildVal),
+        h('div', { class: 'set-actions' },
+          h('button', {
+            type: 'button', class: 'btn btn-danger', onclick: function () {
+              if (window.confirm(t('clearReadConfirm'))) { store.del(KEYS.read); toast(t('readCleared')); renderRoute({ restore: true }); }
+            }
+          }, t('clearRead'))))
+    );
+    var modal = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'set-title' }, card);
+    modal.addEventListener('click', function (ev) { if (ev.target === modal) { closeModal(); } });
+    document.addEventListener('keydown', modalKeys);
+    document.body.appendChild(modal);
+    S.modal = modal;
+    setTimeout(function () { try { card.querySelector('.modal-close').focus(); } catch (e) { /* ignore */ } }, 30);
+  }
+
+  // ------------------------------------------------------------------ routing
+
+  function parseRoute() {
+    var hash = location.hash || '#/', m;
+    if ((m = /^#\/a\/([^?#]+)/.exec(hash))) {
+      var id;
+      try { id = decodeURIComponent(m[1]); } catch (e) { id = m[1]; }
+      return { name: 'article', id: id };
+    }
+    if (/^#\/archive/.test(hash)) { return { name: 'archive' }; }
+    if (/^#\/favou?rites/.test(hash)) { return { name: 'favorites' }; }
+    return { name: 'home' };
+  }
+
+  function renderRoute(opts) {
+    opts = opts || {};
+    var r = parseRoute();
+    S.route = r;
+    S.routeKey = r.name === 'article' ? null : (location.hash || '#/');
+    if (r.name !== 'article') {
+      S.current = null;
+      document.title = S.lang === 'en' ? 'Between Stations · 两站之间' : '两站之间 · Between Stations';
+    }
+    if (!S.index) { return; }
+    try {
+      if (r.name === 'article') { viewArticle(r.id); return; }
+      if (r.name === 'archive') { viewArchive(); }
+      else if (r.name === 'favorites') { viewFavorites(); }
+      else { viewHome(); }
+      var key = location.hash || '#/';
+      if (opts.restore !== false && scrollMem[key] != null) { window.scrollTo(0, scrollMem[key]); }
+      else if (!opts.keepScroll) { window.scrollTo(0, 0); }
+    } catch (err) {
+      showLoadError(err, function () { renderRoute(); });
+    }
+  }
+
+  function onHashChange() {
+    if (S.routeKey) { scrollMem[S.routeKey] = window.pageYOffset; }
+    closeModal();
+    renderRoute({ restore: true });
+  }
+
+  // ------------------------------------------------------------------ errors
+
+  function showLoadError(err, retry) {
+    var offline = navigator.onLine === false || (err && err.name === 'TypeError');
+    mount(h('div', { class: 'notice' },
+      h('h2', null, t('loadFailTitle')),
+      h('p', null, offline ? t('offlineFirst') : t('loadFailBody')),
+      err && err.message && !offline ? h('p', { class: 'evidence' }, String(err.message).slice(0, 160)) : null,
+      h('button', { type: 'button', class: 'btn btn-primary', onclick: function () { (retry || boot)(); } }, t('retry'))));
+  }
+
+  // ------------------------------------------------------------------ service worker
+
+  function onDataUpdated() {
+    loadIndex().then(function () {
+      updateColophon();
+      var r = S.route && S.route.name;
+      if (r === 'home' || r === 'archive' || r === 'favorites') {
+        renderRoute({ keepScroll: true, restore: false });
+        toast(t('updatedRefreshed'), { ms: 2200 });
+      } else {
+        toast(t('newArticles'), { action: t('show'), onAction: function () { location.hash = '#/'; }, ms: 8000 });
+      }
+      idle(warmShards);
+    }).catch(function () { /* keep showing what we have */ });
+  }
+
+  function registerSW() {
+    if (!('serviceWorker' in navigator)) { return; }
+    var hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('message', function (ev) {
+      var d = ev.data || {};
+      if (d.type === 'DATA_UPDATED') { onDataUpdated(); }
+    });
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (hadController) {
+        toast(t('appUpdated'), { action: t('reload'), onAction: function () { window.location.reload(); }, ms: 0 });
+      }
+      hadController = true;
+      idle(warmShards);
+    });
+    function reg() {
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (r) {
+        S.swReg = r;
+      }).catch(function () { /* offline-first still works from HTTP cache */ });
+    }
+    if (document.readyState === 'complete') { reg(); } else { window.addEventListener('load', reg); }
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible' && S.swReg && navigator.onLine !== false) {
+        try { S.swReg.update(); } catch (e) { /* ignore */ }
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------ boot
+
+  function bindChrome() {
+    document.addEventListener('click', function (ev) {
+      var el = ev.target && ev.target.closest ? ev.target.closest('[data-action],[data-filter]') : null;
+      if (!el || (S.modal && S.modal.contains(el))) { return; }
+      var f = el.getAttribute('data-filter');
+      if (f) { setFilter(f); return; }
+      var act = el.getAttribute('data-action');
+      if (act === 'lang') { toggleLang(); }
+      else if (act === 'theme') { cycleTheme(); }
+      else if (act === 'sync') { syncNow(); }
+      else if (act === 'settings') { openSettings(); }
+      else if (act === 'random') { drawRandom(); }
+    });
+    var skip = $('.skip');
+    if (skip) {
+      skip.addEventListener('click', function (ev) { ev.preventDefault(); var m = $('#main'); if (m) { m.focus(); } });
+    }
+    window.addEventListener('hashchange', onHashChange);
+    window.addEventListener('online', updateSyncBadge);
+    if (window.matchMedia) {
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      var onScheme = function () { if (S.theme === 'auto') { applyTheme(); } };
+      if (mq.addEventListener) { mq.addEventListener('change', onScheme); } else if (mq.addListener) { mq.addListener(onScheme); }
+    }
+  }
+
+  function boot() {
+    mount(h('div', { class: 'skeleton' }, t('loading')));
+    loadIndex().then(function () {
+      updateColophon();
+      renderRoute({ restore: true });
+      idle(warmShards);
+    }).catch(function (err) {
+      showLoadError(err, boot);
+    });
+  }
+
+  try {
+    if ('scrollRestoration' in history) { history.scrollRestoration = 'manual'; }
+  } catch (e) { /* ignore */ }
+
+  applyTheme();
+  applyLang();
+  applyFont();
+  updateHeader();
+  bindChrome();
+  registerSW();
+  boot();
+
+  window.addEventListener('unhandledrejection', function (ev) {
+    if (window.console && console.warn) { console.warn('[between-stations]', ev && ev.reason); }
+  });
+
+  // Small hook for tests and debugging (no secrets exposed).
+  window.BetweenStations = {
+    state: function () { return { lang: S.lang, depth: S.depth, theme: S.theme, filter: S.filter, route: S.route, queue: getQueue().length }; },
+    sync: syncNow,
+    random: drawRandom
+  };
+})();
