@@ -127,7 +127,7 @@ feedback.json ──(有新反馈)──▶ taste_profile.md（≤200 字）
 - 链接、作者、年份和期刊全部来自 API 或 RSS 的原始元数据。模型只负责写作，正文里出现的链接会被清除。
 - 优先使用全文：arXiv HTML/PDF、开放获取 PDF、博客正文。只有摘要时，先联网搜索核实，并把带来源 URL 的核实笔记一并交给写作；这类文章会标注「依据摘要撰写」。
 - **质检规则**：
-  - 固定小节标题，字数落在规定区间；
+  - 固定小节标题（字数区间只是写作参考，不做检查，不会因为长短退回重写）；
   - 禁用营销腔（“震惊”“颠覆”等）；
   - 公式必须能被 KaTeX 渲染；
   - 数字必须能在原文里找到：进阶版逐个核对，科普版核对百分比、小数、年份和大数。
@@ -146,7 +146,7 @@ feedback.json ──(有新反馈)──▶ taste_profile.md（≤200 字）
 | `BS_WEB_RESEARCH` | `1` | 设为 `0` 关闭摘要类文章的联网核实 |
 | `FEEDBACK_REPO` | 空 | 反馈放在另一个仓库时填 `owner/repo` |
 
-其余参数都在 `pipeline/config.py`：配额 `DAILY_QUOTA`、探索比例 `EXPLOIT_PROB`、池子大小与构成 `POOL_SIZE` / `POOL_MIX`、期刊与博客列表、`CURATED_SCHOLARS`、字数区间 `LENGTHS`、禁用词等。
+其余参数都在 `pipeline/config.py`：配额 `DAILY_QUOTA`、探索比例 `EXPLOIT_PROB`、池子大小与构成 `POOL_SIZE` / `POOL_MIX`、期刊与博客列表、`CURATED_SCHOLARS`、禁用词等。
 
 ## 五、用量与费用
 
@@ -198,7 +198,7 @@ site/                  网站（Pages 发布这个目录）
   vendor/katex/        本地 KaTeX（JS、CSS、字体，不用 CDN）
   data/                articles.json、archive/YYYY-MM.json（流水线生成）
 pipeline/              每日流水线（Python）
-  config.py            配额、信源、学者池、长度与质检参数
+  config.py            配额、信源、学者池、质检参数
   sources/             openalex / crossref / arxiv / feeds（RSS、sitemap、HTML 索引）
   candidates.py        候选池组装与去重         editor.py    主编（60/40）
   fulltext.py          全文获取                 writer.py    写作与修订

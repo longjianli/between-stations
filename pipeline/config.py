@@ -82,16 +82,6 @@ FULLTEXT_MAX_CHARS = 60000           # source text handed to the writer (keeps p
 FULLTEXT_EVIDENCE_CHARS = 6000       # >= this much real body text -> evidence = "fulltext"
 MAX_CANDIDATE_ATTEMPTS = 3           # per slot: if a pick fails the quality gate, re-ask the editor
 
-# Length targets from the writing spec (zh: characters, en: words). Hard limits allow a small
-# tolerance; anything outside the exact range triggers one revision request.
-LENGTHS = {
-    ("zh", "accessible"): (900, 1200),
-    ("zh", "detailed"): (1300, 1700),
-    ("en", "accessible"): (600, 800),
-    ("en", "detailed"): (900, 1200),
-}
-LENGTH_TOLERANCE = 0.12
-
 DETAILED_HEADINGS = {
     "zh": ["## 一、研究设定与核心痛点", "## 二、核心机制与关键细节", "## 三、实证结果或关键案例", "## 四、核心假设、边界与延伸"],
     "en": ["## 1. Setup and Core Question", "## 2. Mechanism and Key Details", "## 3. Empirical Evidence or Key Case",

@@ -1,5 +1,6 @@
-"""Quality gate for generated articles: auto-fixes, structure/length checks, banned phrases,
-number grounding against the real source text, and KaTeX validation.
+"""Quality gate for generated articles: auto-fixes, structure checks, banned phrases,
+number grounding against the real source text, and KaTeX validation. Length is not checked: the
+word ranges in the writing spec are guidance for the writer, and a long draft is never sent back.
 
 `validate_article()` returns human-readable problems; the writer sends them back to the model for
 one or two revisions, and drops the candidate if hard problems remain.
@@ -121,6 +122,10 @@ def fix_headings(text: str, lang: str) -> str:
 
 
 def clean_article_text(article: dict) -> None:
+    for key in ("tags_zh", "tags_en"):
+        if isinstance(article.get(key), list):
+            tags = [re.sub(r"\s+", " ", t).strip().strip("#").strip() for t in article[key] if isinstance(t, str)]
+            article[key] = list(dict.fromkeys(t for t in tags if t))[:3]
     for lang in ("zh", "en"):
         block = article.get(lang) or {}
         for depth in ("accessible", "detailed"):
@@ -211,6 +216,7 @@ def katex_errors(snippets: list[tuple[str, bool]]) -> list[str]:
 class Problem:
     msg: str
     hard: bool = True
+    note: bool = False  # cosmetic: passed on if a revision happens anyway, but never the reason for one
 
 
 def validate_article(article: dict, source_text: str | None, *, expected_topic: str | None = None,
@@ -226,7 +232,7 @@ def check(article: dict, source_text: str | None, *, expected_topic: str | None 
     for key in ("tags_zh", "tags_en"):
         tags = article.get(key) or []
         if not (1 <= len(tags) <= 4) or any(not isinstance(t, str) or not t.strip() or len(t) > 24 for t in tags):
-            probs.append(Problem(f"{key} 需要 2–3 个简短标签", hard=False))
+            probs.append(Problem(f"{key} 需要 2–3 个简短标签", hard=False, note=True))
     src_nums = source_numbers(source_text) if source_text else None
     katex_snips: list[tuple[str, bool]] = []
     for lang in ("zh", "en"):
@@ -236,21 +242,14 @@ def check(article: dict, source_text: str | None, *, expected_topic: str | None 
                 probs.append(Problem(f"{lang}.{k} 为空"))
         title, summary = block.get("title") or "", block.get("summary") or ""
         if lang == "zh" and zh_len(title) > 32 or lang == "en" and len(title) > 100:
-            probs.append(Problem(f"{lang}.title 过长，请收紧", hard=False))
+            probs.append(Problem(f"{lang}.title 过长，请收紧", hard=False, note=True))
         if lang == "zh" and not (40 <= zh_len(summary) <= 160) or lang == "en" and not (20 <= en_words(summary) <= 90):
-            probs.append(Problem(f"{lang}.summary 应为两句话导语（中文约 60–120 字 / 英文约 30–60 词）", hard=False))
+            probs.append(Problem(f"{lang}.summary 应为两句话导语（中文约 60–120 字 / 英文约 30–60 词）",
+                                 hard=False, note=True))
         for depth in ("accessible", "detailed"):
             text = block.get(depth) or ""
             if not text:
                 continue
-            lo, hi = config.LENGTHS[(lang, depth)]
-            n = measure(lang, text)
-            unit = "字" if lang == "zh" else "words"
-            tol = config.LENGTH_TOLERANCE
-            if n < lo or n > hi:
-                hard = n < lo * (1 - tol) or n > hi * (1 + tol)
-                probs.append(Problem(f"{lang}.{depth}_md 长度为 {n} {unit}，要求 {lo}–{hi} {unit}"
-                                     + ("（请扩写）" if n < lo else "（请删减）"), hard=hard))
             if re.search(r"^#\s", text, flags=re.M):
                 probs.append(Problem(f"{lang}.{depth}_md 不能使用 H1 标题"))
             spans = math_spans(text)

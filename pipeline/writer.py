@@ -7,7 +7,7 @@ from . import config, prompts
 from .editor import Pick
 from .fulltext import SourceText
 from .util import iso_utc, log, sha
-from .validate import check, clean_article_text, hard_failures
+from .validate import check, clean_article_text, hard_failures, measure
 
 MODE_LABEL = {"exploit": "偏好精选（exploit）", "explore": "随机探索（explore）"}
 
@@ -64,6 +64,15 @@ def assemble(out: dict, pick: Pick, st: SourceText, date: str) -> dict:
     return art
 
 
+def _lengths(article: dict) -> str:
+    """Natural length of each version, for the log (zh: characters, en: words)."""
+    parts = []
+    for lang, unit in (("zh", "字"), ("en", "words")):
+        block = article.get(lang) or {}
+        parts.append(f"{lang} {measure(lang, block.get('accessible') or '')}/{measure(lang, block.get('detailed') or '')} {unit}")
+    return " · ".join(parts)
+
+
 def write(llm, pick: Pick, st: SourceText, date: str) -> dict | None:
     c = pick.candidate
     meta = json.dumps(c.meta_for_writer(), ensure_ascii=False, indent=1)
@@ -82,11 +91,13 @@ def write(llm, pick: Pick, st: SourceText, date: str) -> dict | None:
         if article.pop("_topic_mismatch", None) is not None:
             article["topic"] = c.topic
         hard = hard_failures(problems)
-        if not problems or (not hard and attempt >= 1):
+        to_fix = [p for p in problems if not p.note]
+        if not to_fix or (not hard and attempt >= 1):
             if problems:
                 log.info("writer: accepting with minor issues: %s", "; ".join(p.msg for p in problems)[:300])
+            log.info("writer: draft %d accepted · %s", attempt + 1, _lengths(article))
             return article
-        log.info("writer: draft %d has %d issue(s) (%d hard): %s", attempt + 1, len(problems), len(hard),
+        log.info("writer: draft %d has %d issue(s) to fix (%d hard): %s", attempt + 1, len(to_fix), len(hard),
                  "; ".join(p.msg for p in problems)[:500])
         if attempt == 2:
             break
