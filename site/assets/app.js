@@ -63,6 +63,8 @@
       extraWhyBusy: '：Claude 回应太慢或太忙，过一会儿再试。', extraWhyNoArticle: '：这次没有候选文章通过质量检查，换个主题试试。',
       extraSlow: '比平时慢（一般 6–10 分钟）。可能是 Claude 那边正忙，或订阅额度暂时用完了。可以再等等，也可以先停掉。',
       extraStop: '停止生成', extraStopping: '正在停止…', extraStopped: '已停止这次生成。', extraStopFailed: '没能停止：{msg}',
+      extraNotPublished: '新文章已经写好、存进仓库了，只是发布到网站这一步碰上了 GitHub 的临时故障。可以点「重新发布」；不管它的话，网站下次更新（比如明早的日报）时也会一起发布。',
+      extraRepublish: '重新发布', extraRepublishing: '正在重新发布 · 已 {m} 分钟', extraRepublishFailed: '没能重新发布：{msg}',
       extraNeedToken: '「再来一篇」要用设置里的 GitHub token（需要 Actions 权限）。',
       extraNoActions: '这个 token 还不能启动生成：在 GitHub 上编辑它，把 Permissions 里的 Actions 设为 Read and write（token 不变）；或在设置里用链接新建一个。',
       extraNoWorkflow: '找不到能「再来一篇」的工作流：请确认仓库里的 .github/workflows/daily.yml 是最新版。',
@@ -123,6 +125,8 @@
       extraWhyBusy: ': Claude answered too slowly or was overloaded. Try again in a while.', extraWhyNoArticle: ': no candidate passed the quality checks this time. Try another topic.',
       extraSlow: "Slower than usual (it normally takes 6–10 minutes). Claude may be busy, or the plan's usage limit may be used up for now. Wait a little longer, or stop it.",
       extraStop: 'Stop', extraStopping: 'Stopping…', extraStopped: 'Stopped.', extraStopFailed: "Couldn't stop it: {msg}",
+      extraNotPublished: "The new article is written and saved, but GitHub had a hiccup putting it on the site. Tap Publish again, or leave it: the site's next update (such as tomorrow's edition) publishes it too.",
+      extraRepublish: 'Publish again', extraRepublishing: 'Publishing again · {m} min so far', extraRepublishFailed: "Couldn't publish it again: {msg}",
       extraNeedToken: '“One more” uses the GitHub token from Settings (it needs the Actions permission).',
       extraNoActions: "This token can't start runs: edit it on GitHub and set Actions to Read and write (the token stays the same), or create a new one from the link in Settings.",
       extraNoWorkflow: "No workflow that can add an article: make sure .github/workflows/daily.yml in the repository is up to date.",
@@ -1399,8 +1403,9 @@
       var mins = Math.max(0, Math.floor((Date.now() - (Date.parse(x.ts) || Date.now())) / 60000));
       box.appendChild(h('p', { class: 'extra-status' },
         h('span', { class: 'extra-spin', 'aria-hidden': 'true' }),
-        t(x.queued ? 'extraQueued' : 'extraRunning', { topic: extraTopicLabel(x.topic), m: mins }),
+        t(x.republish ? 'extraRepublishing' : (x.queued ? 'extraQueued' : 'extraRunning'), { topic: extraTopicLabel(x.topic), m: mins }),
         x.url ? [' · ', h('a', { href: x.url, target: '_blank', rel: 'noopener' }, t('extraProgress'))] : null));
+      if (x.republish) { return box; }     // only the deploy runs again: a minute or so, nothing to stop
       if (!x.queued && mins >= EXTRA_SLOW_MIN) { box.appendChild(h('p', { class: 'extra-help extra-slow' }, t('extraSlow'))); }
       if (x.run) {      // one at a time: no topic buttons while it is on its way, only a way to stop it
         box.appendChild(h('div', { class: 'extra-actions' }, h('button', {
@@ -1422,10 +1427,18 @@
         box.appendChild(h('p', { class: 'extra-status' }, h('span', { class: 'extra-spin', 'aria-hidden': 'true' }), t('extraLoading')));
       }
     } else if (x && x.state === 'failed') {
-      var why = EXTRA_WHY[x.why];
-      box.appendChild(h('p', { class: 'extra-status is-error' },
-        x.why === 'stopped' ? t('extraStopped') : t('extraFailed') + (why ? t(why) : ''),
-        x.url ? [' · ', h('a', { href: x.url, target: '_blank', rel: 'noopener' }, t('extraLog'))] : null));
+      var why = EXTRA_WHY[x.why], log = x.url ? [' · ', h('a', { href: x.url, target: '_blank', rel: 'noopener' }, t('extraLog'))] : null;
+      if (x.why === 'deploy') {     // written and committed; only the site is behind
+        box.appendChild(h('p', { class: 'extra-status is-error' }, t('extraNotPublished'), log));
+        if (x.run) {
+          box.appendChild(h('div', { class: 'extra-actions' }, h('button', {
+            type: 'button', class: 'btn extra-republish', disabled: S.extraBusy ? true : null, onclick: republishExtra
+          }, t('extraRepublish'))));
+        }
+      } else {
+        box.appendChild(h('p', { class: 'extra-status is-error' },
+          x.why === 'stopped' ? t('extraStopped') : t('extraFailed') + (why ? t(why) : ''), log));
+      }
     } else {
       box.appendChild(h('p', { class: 'extra-help' }, t('extraHelp')));
     }
@@ -1515,6 +1528,38 @@
     });
   }
 
+  // The article is committed but the deploy failed: run that run's failed job again (Actions: Read and write
+  // covers it), then follow the run's next attempt like any other.
+  function republishExtra() {
+    var x = getExtra();
+    if (!x || x.state !== 'failed' || x.why !== 'deploy' || !x.run || S.extraBusy) { return; }
+    var cfg = ghConfig();
+    if (!cfg.owner || !cfg.repo || !cfg.token) { toast(t('extraNeedToken'), { ms: 6000 }); openSettings(); return; }
+    if (navigator.onLine === false) { toast(t('extraOffline'), { ms: 5000 }); return; }
+    S.extraBusy = true;
+    renderExtraBlocks();
+    fetch(repoUrl(cfg) + '/actions/runs/' + encodeURIComponent(x.run) + '/rerun-failed-jobs', {
+      method: 'POST', headers: ghHeaders(cfg.token, 'application/vnd.github+json'), cache: 'no-store'
+    }).then(function (r) {
+      if (!r.ok) { throw ghError(r); }
+      var cur = getExtra();
+      if (!cur || cur.ts !== x.ts || cur.state !== 'failed') { return; }
+      cur.state = 'running';
+      cur.republish = true;
+      cur.after = cur.attempt || 1;     // the attempt that failed: its result must not be read again
+      cur.queued = true;
+      cur.ts = nowISO();
+      delete cur.why;
+      setExtra(cur);
+      scheduleExtraPoll(4000);
+    }).catch(function (e) {
+      toast(t('extraRepublishFailed', { msg: extraErrorMessage(e) }), { ms: 10000 });
+    }).then(function () {
+      S.extraBusy = false;
+      renderExtraBlocks();
+    });
+  }
+
   // A failed run names its reason in a "Stopped (code): ..." step; a run that hit the workflow's own
   // time limit has none, so a long run counts as a timeout.
   function extraFailReason(cfg, run) {
@@ -1561,7 +1606,18 @@
       cur.run = run.id;
       cur.url = safeUrl(run.html_url);
       cur.queued = /^(queued|waiting|pending|requested)$/.test(run.status || '');
+      // After 「重新发布」 the run gets a new attempt; until GitHub shows it, the run still reads as failed.
+      if (cur.after && (run.run_attempt || 1) <= cur.after) {
+        if (age > 5 * 60000) { cur.state = 'failed'; cur.why = 'deploy'; delete cur.after; delete cur.republish; }
+        else { cur.queued = true; scheduleExtraPoll(5000); }
+        setExtra(cur);
+        renderExtraBlocks();
+        return;
+      }
       if (run.status === 'completed') {
+        cur.attempt = run.run_attempt || 1;
+        delete cur.after;
+        delete cur.republish;
         if (run.conclusion === 'success') {
           cur.state = 'done';
           cur.tries = 0;
@@ -1630,9 +1686,21 @@
     });
   }
 
+  // An article stamped with the run's id settles it, whatever the run itself concluded: when its own deploy
+  // failed (or the page gave up on it), a later deploy, a push or tomorrow's edition, still publishes it.
+  function settleExtra() {
+    var x = getExtra();
+    if (!x || x.state !== 'failed' || !extraArticles(x).length) { return false; }
+    x.state = 'done';
+    delete x.why;
+    setExtra(x);
+    announceExtra();
+    return true;
+  }
+
   function resumeExtra() {
     var x = getExtra();
-    if (!x) { return; }
+    if (!x || settleExtra()) { return; }
     if (x.state === 'running' || (x.state === 'done' && !extraArticles(x).length)) { scheduleExtraPoll(1500); }
     else { announceExtra(); }
   }
@@ -1828,7 +1896,7 @@
       } else {
         toast(t('newArticles'), { action: t('show'), onAction: function () { location.hash = '#/'; }, ms: 8000 });
       }
-      announceExtra();
+      if (!settleExtra()) { announceExtra(); }
       idle(warmShards);
     }).catch(function () { /* keep showing what we have */ });
   }

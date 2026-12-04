@@ -204,7 +204,7 @@ jobs:
       cancel-in-progress: false
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_2.outputs.page_url || steps.deployment_3.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -220,5 +220,27 @@ jobs:
         with:
           path: site
 
+      # Right after the upload, GitHub can still list no artifacts for the run ("No artifacts named
+      # github-pages were found", 2026-12-04: half a second after the upload was finalized). That lag is
+      # on GitHub's side, so wait and try again before failing the run.
       - id: deployment
         uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - name: Wait, then try the deployment again
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 20
+      - id: deployment_2
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - name: Wait longer, then try once more
+        if: steps.deployment_2.outcome == 'failure'
+        run: sleep 60
+      - id: deployment_3
+        if: steps.deployment_2.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+
+      # Read by the page's 「再来一篇」: the article is written and committed, only the site is behind.
+      - name: "Stopped (deploy): publishing to GitHub Pages failed, the new files are saved in the repository"
+        if: failure()
+        run: exit 1

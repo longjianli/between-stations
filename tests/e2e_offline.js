@@ -629,12 +629,24 @@ async function phaseF(browser, base) {
   idx1.articles.push(extra);
   idx1.catalog.push(Object.assign({}, idx0.catalog.find((c) => c.id === base0.id),
     { id: extra.id, title_zh: extra.zh.title, title_en: extra.en.title, extra: extra.extra }));
+  const withExtra = (idx, suffix, run, zh, en) => {
+    const out = JSON.parse(JSON.stringify(idx));
+    const a = JSON.parse(JSON.stringify(base0));
+    Object.assign(a, { id: base0.id + suffix, extra: { at: '2026-12-04T21:00:00Z', run: run } });
+    a.zh.title = zh;
+    a.en.title = en;
+    out.updated_at = new Date(Date.parse(idx.updated_at) + 60000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    out.editions[0].ids.push(a.id);
+    out.articles.push(a);
+    out.catalog.push(Object.assign({}, idx0.catalog.find((c) => c.id === base0.id), { id: a.id, title_zh: zh, title_en: en, extra: a.extra }));
+    return out;
+  };
   let served = idx0;
   await ctx.route(/\/data\/articles\.json(\?.*)?$/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(served) }));
 
   const runs = [{ id: 9001, status: 'completed', conclusion: 'success', event: 'workflow_dispatch', html_url: 'https://github.com/me/reader/actions/runs/9001' }];
   let runsStatus = 200, dispatches = [];
-  const calls = [], cancels = [], jobsFor = {};
+  const calls = [], cancels = [], reruns = [], runGets = {}, jobsFor = {};
   await ctx.route('https://api.github.com/**', async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -652,6 +664,7 @@ async function phaseF(browser, base) {
     const m = /^\/repos\/me\/reader\/actions\/runs\/(\d+)$/.exec(url.pathname);
     if (req.method() === 'GET' && m) {
       const run = runs.find((r) => String(r.id) === m[1]);
+      runGets[m[1]] = (runGets[m[1]] || 0) + 1;
       return run ? json(200, run) : json(404, { message: 'Not Found' });
     }
     const mj = /^\/repos\/me\/reader\/actions\/runs\/(\d+)\/jobs$/.exec(url.pathname);
@@ -665,6 +678,13 @@ async function phaseF(browser, base) {
       if (!run || run.status === 'completed') return json(409, { message: 'Cannot cancel a workflow run that is completed.' });
       Object.assign(run, { status: 'completed', conclusion: 'cancelled' });
       return json(202, {});
+    }
+    const mr = /^\/repos\/me\/reader\/actions\/runs\/(\d+)\/rerun-failed-jobs$/.exec(url.pathname);
+    if (req.method() === 'POST' && mr) {      // the test moves the run to its next attempt itself
+      reruns.push(Number(mr[1]));
+      const run = runs.find((r) => String(r.id) === mr[1]);
+      if (!run || run.status !== 'completed') return json(403, { message: 'This workflow run cannot be rerun' });
+      return json(201, {});
     }
     return json(404, { message: 'unexpected ' + req.method() + ' ' + url.pathname });
   });
@@ -756,8 +776,57 @@ async function phaseF(browser, base) {
     await page.locator('.extra-block .chip').count() === 5 && await page.locator('.extra-block .extra-stop').count() === 0,
     '「停止生成」 cancels run 9004 (POST …/runs/9004/cancel), says so and offers the buttons again');
 
+  // written but not published: the deploy job failed. 「重新发布」 re-runs it and follows the run's next attempt.
+  const idx2 = withExtra(idx1, '-extra5', '9005', '重新发布测试文章', 'Republish test article');
+  await page.click('.extra-block .chip[data-extra="econ"]');
+  await toastHas(/已开始生成/);
+  const run5 = { id: 9005, status: 'completed', conclusion: 'failure', run_attempt: 1, event: 'workflow_dispatch',
+    html_url: 'https://github.com/me/reader/actions/runs/9005', run_started_at: '2026-12-04T21:00:00Z', updated_at: '2026-12-04T21:04:00Z' };
+  runs.push(run5);
+  jobsFor['9005'] = [{ name: 'Run the pipeline', status: 'completed', conclusion: 'success' },
+    { name: "Stopped (usage-limit): the Claude plan's usage limit is used up for now", status: 'completed', conclusion: 'skipped' },
+    { name: 'Stopped (deploy): publishing to GitHub Pages failed, the new files are saved in the repository', status: 'completed', conclusion: 'failure' }];
+  await page.evaluate(() => window.BetweenStations.pollExtra());
+  await page.waitForSelector('.extra-block .extra-republish');
+  const notPub = await textOf(page, '.extra-block .extra-status');
+  check(/新文章已经写好、存进仓库了/.test(notPub) && !/没生成成功/.test(notPub) &&
+    await page.locator('.extra-block a[href="https://github.com/me/reader/actions/runs/9005"]').count() === 1 &&
+    await page.locator('.extra-block .chip').count() === 5,
+    'deploy failed: says the article is written and only the site is behind (not 「没生成成功」), offers 「重新发布」');
+  await page.click('.extra-block .extra-republish');
+  await page.waitForFunction(() => /正在重新发布/.test(document.querySelector('.extra-block .extra-status').textContent), null, { timeout: 8000 });
+  check(JSON.stringify(reruns) === '[9005]' && await page.locator('.extra-block .chip').count() === 0 &&
+    await page.locator('.extra-block .extra-stop').count() === 0,
+    '「重新发布」 POSTs …/runs/9005/rerun-failed-jobs and shows 「正在重新发布」');
+  // GitHub has not shown the new attempt yet: the old failure must not be read again
+  const gets5 = runGets['9005'] || 0;
+  await page.evaluate(() => window.BetweenStations.pollExtra());
+  for (let i = 0; i < 100 && (runGets['9005'] || 0) === gets5; i++) await new Promise((r) => setTimeout(r, 50));
+  await new Promise((r) => setTimeout(r, 300));
+  const st5 = await page.evaluate(() => JSON.parse(localStorage.getItem('bs.extra')));
+  check(st5.state === 'running' && st5.republish === true && st5.after === 1 && /正在重新发布/.test(await textOf(page, '.extra-block .extra-status')),
+    'until the run shows attempt 2, it stays 「正在重新发布」 (attempt 1 still reads as failed)');
+  Object.assign(run5, { status: 'completed', conclusion: 'success', run_attempt: 2, updated_at: '2026-12-04T21:06:00Z' });
+  served = idx2;
+  await page.evaluate(() => window.BetweenStations.pollExtra());
+  await toastHas(/新的一篇到了：重新发布测试文章/);
+  await page.waitForSelector('.extra-block .row[data-id="' + base0.id + '-extra5"]');
+  const st5b = await page.evaluate(() => JSON.parse(localStorage.getItem('bs.extra')));
+  check(st5b.state === 'done' && st5b.attempt === 2 && !('after' in st5b) && !('republish' in st5b),
+    'attempt 2 deploys: the article is announced and listed');
+
+  // a run that ended as failed, whose article a later deploy published: shown as arrived on the next open
+  served = withExtra(idx2, '-extra6', '9006', '补发测试文章', 'Late test article');
+  await page.evaluate(() => localStorage.setItem('bs.extra', JSON.stringify({ ts: new Date().toISOString(), topic: 'stat', since: 9005,
+    run: 9006, url: 'https://github.com/me/reader/actions/runs/9006', state: 'failed', why: 'failure' })));
+  await page.reload();
+  await toastHas(/新的一篇到了：补发测试文章/);
+  await page.waitForSelector('.extra-block .row[data-id="' + base0.id + '-extra6"]');
+  check((await page.evaluate(() => JSON.parse(localStorage.getItem('bs.extra')).state)) === 'done' && !/没生成成功/.test(await textOf(page, '.extra-block')),
+    'a failed run whose article showed up anyway (a later deploy) turns into 「新的一篇到了」');
+
   // everything read: the block moves to the top of 今日精选
-  await page.evaluate((ids) => { const m = {}; ids.forEach((id) => { m[id] = Date.now(); }); localStorage.setItem('bs.read', JSON.stringify(m)); }, idx1.editions[0].ids);
+  await page.evaluate((ids) => { const m = {}; ids.forEach((id) => { m[id] = Date.now(); }); localStorage.setItem('bs.read', JSON.stringify(m)); }, served.editions[0].ids);
   await page.reload();
   await page.waitForSelector('.extra-block.is-top');
   check(/今天的都读完了/.test(await textOf(page, '.extra-block.is-top .list-head')), 'all read: 「今天的都读完了，再来一篇？」 sits at the top');
