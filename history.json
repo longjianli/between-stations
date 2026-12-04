@@ -222,8 +222,21 @@
         "t:d0e73e59e83580e1",
         "url:arxiv.org/abs/2607.14345"
       ]
+    },
+    {
+      "id": "20261204-llm-b15d8e",
+      "date": "2026-12-04",
+      "topic": "llm",
+      "title": "Emergent Misalignment: Narrow finetuning can produce broadly misaligned LLMs",
+      "source_url": "https://arxiv.org/abs/2502.17424",
+      "keys": [
+        "arxiv:2502.17424",
+        "doi:10.48550/arxiv.2502.17424",
+        "t:489a038ae853494a",
+        "url:arxiv.org/abs/2502.17424"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-04T21:13:51Z"
+  "updated_at": "2026-12-04T21:21:11Z"
 }
