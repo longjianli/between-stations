@@ -13,7 +13,7 @@ from . import config
 from .http import get_bytes, get_text, safe
 from .models import Candidate
 from .sources import feeds
-from .util import clean_ws, log, truncate
+from .util import clean_ws, log, time_limit, truncate
 
 
 @dataclass
@@ -70,7 +70,8 @@ def _pdf(url: str) -> str:
     data, ctype, _ = get_bytes(url, accept="application/pdf,*/*;q=0.5", max_bytes=25 * 1024 * 1024)
     if "pdf" not in ctype.lower() and not data[:5] == b"%PDF-":
         return ""
-    return pdf_text(data)
+    with time_limit(config.PDF_MAX_SECONDS, "PDF text extraction"):     # an odd PDF can keep pypdf busy
+        return pdf_text(data)
 
 
 def _page(url: str) -> str:

@@ -25,11 +25,72 @@ from .util import log
 
 
 class LLMError(Exception):
-    pass
+    """One call failed: the caller may move on to another candidate."""
 
 
 class LLMRefusal(LLMError):
     pass
+
+
+class LLMStop(Exception):
+    """Ends the whole run, not just one candidate: trying other candidates cannot help.
+
+    Deliberately not an LLMError, so the per-candidate `except LLMError` handlers let it through to main().
+    `reason` is a short machine-readable code; the workflow passes it on to the reader's page.
+    """
+    reason = "stopped"
+
+
+class LLMQuotaError(LLMStop):
+    reason = "usage-limit"
+
+
+class LLMAuthError(LLMStop):
+    reason = "auth"
+
+
+class OutOfTime(LLMStop):
+    reason = "out-of-time"
+
+
+class Budget:
+    """Wall-clock budget for a run: no LLM call may run past it (None = unlimited)."""
+
+    def __init__(self, minutes: float | None = None) -> None:
+        self.minutes = minutes
+        self.deadline = time.monotonic() + minutes * 60 if minutes else None
+
+    def left(self) -> float:
+        return float("inf") if self.deadline is None else self.deadline - time.monotonic()
+
+    def timeout(self, purpose: str, cap: float) -> float:
+        """Seconds the next call may take: its own cap, or what is left of the run if that is less."""
+        left = self.left()
+        if left < 60:
+            raise OutOfTime(f"{purpose}: the run's {self.minutes:g}-minute time budget is used up")
+        return min(cap, left)
+
+    def sleep(self, seconds: float) -> None:
+        """A retry pause that never eats the last minute of the budget."""
+        time.sleep(max(0.0, min(seconds, self.left() - 60)))
+
+
+# How the CLI words a used-up plan and a failed sign-in (Claude Code docs, "Errors"): e.g. "You've hit your
+# session limit · resets 3:45pm", "Not logged in · Please run /login". Only error texts are matched.
+_AUTH_RE = re.compile(r"please run /login|invalid api key|not logged in|login expired|oauth token|"
+                      r"authentication_error|invalid bearer token", re.I)
+_QUOTA_RE = re.compile(r"hit your [\w ]{0,24}limit|usage limit|out of (?:extra )?usage|"
+                       r"credit balance (?:is )?too low|\bresets (?:at |in |on )?\d", re.I)
+
+
+def fatal_error(purpose: str, detail: str, status: Any = None) -> LLMStop | None:
+    """The run-ending error this failure is, if any (a used-up plan, or credentials that don't work)."""
+    if status == 401 or _AUTH_RE.search(detail or ""):
+        return LLMAuthError(f"{purpose}: Claude sign-in failed ({detail[:160]}); renew the CLAUDE_CODE_OAUTH_TOKEN "
+                            "secret with `claude setup-token`")
+    if _QUOTA_RE.search(detail or ""):
+        return LLMQuotaError(f"{purpose}: Claude usage limit reached ({detail[:160]})")
+    return None
 
 
 @dataclass
@@ -81,9 +142,11 @@ class Claude:
             raise LLMError("no credentials: set CLAUDE_CODE_OAUTH_TOKEN (Claude subscription, from `claude setup-token`) "
                            "or ANTHROPIC_API_KEY (use --mock for an offline dry run)")
         self.anthropic = anthropic
-        self.client = anthropic.Anthropic(max_retries=4, timeout=900)
+        self.client = anthropic.Anthropic(max_retries=2, timeout=900)
         self.usage = Usage()
         self.mock = False
+        self.budget = Budget()
+        self.trouble = 0                 # calls lost to timeouts or server errors
         self._model: str | None = config.MODEL or None
 
     # ------------------------------------------------------------------ model
@@ -119,12 +182,16 @@ class Claude:
         if config.USE_SERVER_FALLBACK:
             kwargs["betas"] = ["server-side-fallback-2026-07-01"]
             kwargs["fallbacks"] = "default"
+        cap = config.LLM_CALL_TIMEOUT.get(purpose, 600)
         for attempt in range(3):
+            timeout = self.budget.timeout(purpose, cap)      # OutOfTime once the run's budget is spent
             try:
-                with self.client.beta.messages.stream(**kwargs) as stream:
+                with self.client.beta.messages.stream(**kwargs, timeout=timeout) as stream:
                     msg = stream.get_final_message()
                 self.usage.add(purpose, msg.usage)
                 return msg
+            except self.anthropic.AuthenticationError as e:
+                raise LLMAuthError(f"{purpose}: the API key was rejected ({str(e)[:160]})") from e
             except self.anthropic.BadRequestError as e:
                 # A gateway that does not accept the fallback beta: retry once without it.
                 if "fallback" in str(e).lower() and "betas" in kwargs:
@@ -132,12 +199,15 @@ class Claude:
                     kwargs.pop("betas", None)
                     kwargs.pop("fallbacks", None)
                     continue
-                raise LLMError(f"{purpose}: bad request: {str(e)[:300]}") from e
+                raise fatal_error(purpose, str(e)) or LLMError(f"{purpose}: bad request: {str(e)[:300]}") from e
             except (self.anthropic.APIConnectionError, self.anthropic.InternalServerError,
                     self.anthropic.RateLimitError) as e:
+                if attempt == 2 and isinstance(e, self.anthropic.RateLimitError):
+                    raise LLMQuotaError(f"{purpose}: still rate-limited after retries ({str(e)[:160]})") from e
                 wait = 20 * (attempt + 1)
                 log.warning("%s: %s; retrying in %ss", purpose, type(e).__name__, wait)
-                time.sleep(wait)
+                self.budget.sleep(wait)
+        self.trouble += 1
         raise LLMError(f"{purpose}: API unavailable after retries")
 
     @staticmethod
@@ -204,6 +274,8 @@ class ClaudeCodeCLI:
             raise LLMError("the `claude` CLI is not installed (curl -fsSL https://claude.ai/install.sh | bash)")
         self.usage = Usage()
         self.mock = False
+        self.budget = Budget()
+        self.trouble = 0                                      # calls lost to timeouts or server errors
         self.model = config.MODEL or config.MODEL_FAMILY      # a line alias ("opus") means its newest model
         self.workdir = tempfile.mkdtemp(prefix="bs-claude-")   # empty cwd: no CLAUDE.md or project settings
         env = dict(os.environ)
@@ -211,11 +283,15 @@ class ClaudeCodeCLI:
             # In print mode an API key always wins over the subscription token: keep it out of the CLI's env.
             env.pop("ANTHROPIC_API_KEY", None)
             env.pop("ANTHROPIC_AUTH_TOKEN", None)
-        env.update({"DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"})
+        env.update({"DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+                    # A bounded number of API retries. Left unset, Claude Code retries 10 times or more, waiting
+                    # up to 3 minutes for each attempt to answer: one call can then hang for half an hour.
+                    "CLAUDE_CODE_MAX_RETRIES": str(config.CLI_MAX_RETRIES)})
+        env.pop("CLAUDE_CODE_RETRY_WATCHDOG", None)              # never wait out a used-up plan in CI
         self.env = env
         status = self._auth_status()
         if status is not None and not status.get("loggedIn"):
-            raise LLMError("Claude Code is not signed in: set CLAUDE_CODE_OAUTH_TOKEN (run `claude setup-token`)")
+            raise LLMAuthError("Claude Code is not signed in: set CLAUDE_CODE_OAUTH_TOKEN (run `claude setup-token`)")
         log.info("LLM: Claude Code CLI (%s), model alias %s", (status or {}).get("authMethod", "unknown auth"),
                  self.model)
 
@@ -228,33 +304,53 @@ class ClaudeCodeCLI:
             return None                                     # unknown: the first real call will tell
 
     # ------------------------------------------------------------------ core call
-    def _run(self, purpose: str, args: list[str], prompt: str, max_tokens: int, timeout: int = 1800) -> dict:
+    def _run(self, purpose: str, args: list[str], prompt: str, max_tokens: int) -> dict:
         cmd = [self.bin, "-p", "--output-format", "json", "--model", self.model, "--no-session-persistence",
                "--permission-mode", "dontAsk", "--strict-mcp-config", *args]
         env = dict(self.env, CLAUDE_CODE_MAX_OUTPUT_TOKENS=str(max_tokens))
+        cap = config.LLM_CALL_TIMEOUT.get(purpose, 600)
         for attempt in range(3):
+            timeout = self.budget.timeout(purpose, cap)      # OutOfTime once the run's budget is spent
+            started = time.monotonic()
             try:
                 res = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, env=env,
                                      cwd=self.workdir)
             except subprocess.TimeoutExpired as e:
-                raise LLMError(f"{purpose}: claude -p timed out after {timeout}s") from e
+                self.trouble += 1
+                took = f"{timeout / 60:.0f} min" if timeout >= 120 else f"{timeout:.0f} s"
+                raise LLMError(f"{purpose}: no answer from claude -p within {took} "
+                               "(the API is slow or overloaded)") from e
+            took = time.monotonic() - started
+            if took > 120:
+                log.info("%s: claude -p took %.1f min", purpose, took / 60)
             out = _last_json_object(res.stdout)
             if out is None:
                 detail = (res.stderr or res.stdout or "").strip()[-300:]
+                stop = fatal_error(purpose, detail)
+                if stop:
+                    raise stop
                 if attempt < 2:
                     log.warning("%s: claude -p exited %s without a result (%s); retrying", purpose, res.returncode, detail)
-                    time.sleep(30 * (attempt + 1))
+                    self.budget.sleep(30 * (attempt + 1))
                     continue
+                self.trouble += 1
                 raise LLMError(f"{purpose}: claude -p failed (exit {res.returncode}): {detail}")
             self._add_usage(purpose, out)
             if not out.get("is_error"):
                 return out
             status = out.get("api_error_status")
             detail = str(out.get("result") or out.get("subtype") or "error")[:300]
+            stop = fatal_error(purpose, detail, status)
+            if stop:
+                raise stop
             if status in self.TRANSIENT and attempt < 2:
                 log.warning("%s: %s (HTTP %s); retrying", purpose, detail, status)
-                time.sleep(30 * (attempt + 1))
+                self.budget.sleep(30 * (attempt + 1))
                 continue
+            if status == 429:        # still refused after Claude Code's retries and ours: treat as the plan's limit
+                raise LLMQuotaError(f"{purpose}: still rate-limited after retries ({detail[:160]})")
+            if status in self.TRANSIENT:
+                self.trouble += 1
             raise LLMError(f"{purpose}: {out.get('subtype')}: {detail}")
         raise LLMError(f"{purpose}: claude -p failed after retries")
 
@@ -338,9 +434,12 @@ class MockClaude:
         self.rng = random.Random(seed)
         self.usage = Usage()
         self.mock = True
+        self.budget = Budget()
+        self.trouble = 0
 
     def json(self, purpose: str, *, system: str, messages: list[dict], schema: dict, effort: str,
              max_tokens: int) -> dict:
+        self.budget.timeout(purpose, 1)          # the same budget check as the real backends
         self.usage.calls += 1
         props = schema.get("properties", {})
         if "selected_index" in props:

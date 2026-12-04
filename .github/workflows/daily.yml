@@ -99,7 +99,11 @@ jobs:
           claude --version
 
       - name: Run the pipeline
+        id: pipeline
         if: steps.gate.outputs.run == 'true'
+        # The pipeline keeps its own time budget (28 min for an extra article, 105 for an edition) and stops
+        # early, with a reason, when Claude is slow, the plan's usage limit is reached or sign-in fails.
+        timeout-minutes: ${{ inputs.action == 'extra' && 35 || 115 }}
         env:
           ACTION: ${{ inputs.action || 'scheduled' }}
           TOPIC: ${{ inputs.topic || 'any' }}
@@ -123,6 +127,21 @@ jobs:
             regenerate) python -m pipeline.run_daily --force ;;
             dry-run)    python -m pipeline.run_daily --dry-run --out build/dry-run.json ;;
           esac
+
+      # Why a run produced nothing, as a step name the reader's 「再来一篇」 can read with its token
+      # (GET /actions/runs/{id}/jobs) and that shows up plainly in the Actions UI.
+      - name: "Stopped (usage-limit): the Claude plan's usage limit is used up for now"
+        if: failure() && steps.pipeline.outputs.stop == 'usage-limit'
+        run: exit 1
+      - name: "Stopped (auth): Claude sign-in failed, renew CLAUDE_CODE_OAUTH_TOKEN"
+        if: failure() && steps.pipeline.outputs.stop == 'auth'
+        run: exit 1
+      - name: "Stopped (busy): Claude answered too slowly or was overloaded"
+        if: failure() && (steps.pipeline.outputs.stop == 'busy' || steps.pipeline.outputs.stop == 'out-of-time')
+        run: exit 1
+      - name: "Stopped (no-article): no candidate passed the quality checks"
+        if: failure() && steps.pipeline.outputs.stop == 'no-article'
+        run: exit 1
 
       - name: Keep the dry-run result
         if: inputs.action == 'dry-run' && steps.gate.outputs.run == 'true'

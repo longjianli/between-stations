@@ -634,7 +634,7 @@ async function phaseF(browser, base) {
 
   const runs = [{ id: 9001, status: 'completed', conclusion: 'success', event: 'workflow_dispatch', html_url: 'https://github.com/me/reader/actions/runs/9001' }];
   let runsStatus = 200, dispatches = [];
-  const calls = [];
+  const calls = [], cancels = [], jobsFor = {};
   await ctx.route('https://api.github.com/**', async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -653,6 +653,18 @@ async function phaseF(browser, base) {
     if (req.method() === 'GET' && m) {
       const run = runs.find((r) => String(r.id) === m[1]);
       return run ? json(200, run) : json(404, { message: 'Not Found' });
+    }
+    const mj = /^\/repos\/me\/reader\/actions\/runs\/(\d+)\/jobs$/.exec(url.pathname);
+    if (req.method() === 'GET' && mj) {
+      return json(200, { total_count: 1, jobs: [{ id: 1, name: "Generate today's edition", steps: jobsFor[mj[1]] || [] }] });
+    }
+    const mc = /^\/repos\/me\/reader\/actions\/runs\/(\d+)\/cancel$/.exec(url.pathname);
+    if (req.method() === 'POST' && mc) {
+      cancels.push(Number(mc[1]));
+      const run = runs.find((r) => String(r.id) === mc[1]);
+      if (!run || run.status === 'completed') return json(409, { message: 'Cannot cancel a workflow run that is completed.' });
+      Object.assign(run, { status: 'completed', conclusion: 'cancelled' });
+      return json(202, {});
     }
     return json(404, { message: 'unexpected ' + req.method() + ' ' + url.pathname });
   });
@@ -688,6 +700,8 @@ async function phaseF(browser, base) {
   await page.evaluate(() => window.BetweenStations.pollExtra());
   await page.waitForSelector('.extra-block a[href="https://github.com/me/reader/actions/runs/9002"]');
   check((await page.evaluate(() => JSON.parse(localStorage.getItem('bs.extra')).run)) === 9002, 'finds its run (the first id after 9001) and links 查看进度');
+  check(await page.locator('.extra-block .extra-stop').count() === 1 && await page.locator('.extra-block .extra-slow').count() === 0,
+    'while it runs: a 「停止生成」 button, no slowness notice in the first minutes');
 
   Object.assign(runs[1], { status: 'completed', conclusion: 'success' });
   served = idx1;
@@ -709,12 +723,38 @@ async function phaseF(browser, base) {
   await toastHas(/已开始生成/);
   check(dispatches.length === 2 && dispatches[1].inputs.topic === 'any', 'second request: topic any');
   check(/正在生成一篇文章/.test(await textOf(page, '.extra-block .extra-status')), 'topic any: 「正在生成一篇文章」');
-  runs.push({ id: 9003, status: 'completed', conclusion: 'failure', event: 'workflow_dispatch', html_url: 'https://github.com/me/reader/actions/runs/9003' });
+  runs.push({ id: 9003, status: 'completed', conclusion: 'failure', event: 'workflow_dispatch', html_url: 'https://github.com/me/reader/actions/runs/9003',
+    run_started_at: '2026-12-04T20:00:00Z', updated_at: '2026-12-04T20:03:00Z' });
+  jobsFor['9003'] = [{ name: 'Run the pipeline', status: 'completed', conclusion: 'failure' },
+    { name: "Stopped (usage-limit): the Claude plan's usage limit is used up for now", status: 'completed', conclusion: 'failure' },
+    { name: 'Stopped (auth): Claude sign-in failed, renew CLAUDE_CODE_OAUTH_TOKEN', status: 'completed', conclusion: 'skipped' }];
   await page.evaluate(() => window.BetweenStations.pollExtra());
   await page.waitForSelector('.extra-block .extra-status.is-error');
-  check(/这次没生成成功/.test(await textOf(page, '.extra-block .extra-status')) &&
+  await page.waitForFunction(() => /额度/.test(document.querySelector('.extra-block .extra-status').textContent), null, { timeout: 8000 });
+  check(/这次没生成成功：Claude 订阅的用量额度暂时用完了/.test(await textOf(page, '.extra-block .extra-status')) &&
     await page.locator('.extra-block a[href="https://github.com/me/reader/actions/runs/9003"]').count() === 1 &&
-    await page.locator('.extra-block .chip').count() === 5, 'a failed run: says so, links the run log, offers the buttons again');
+    await page.locator('.extra-block .chip').count() === 5,
+    'a failed run: names the reason from its 「Stopped (usage-limit)」 step, links the run log, offers the buttons again');
+
+  // a slow run: after 15 minutes a notice; 「停止生成」 cancels it through the API
+  await page.click('.extra-block .chip[data-extra="stat"]');
+  await toastHas(/已开始生成/);
+  runs.push({ id: 9004, status: 'in_progress', conclusion: null, event: 'workflow_dispatch', html_url: 'https://github.com/me/reader/actions/runs/9004' });
+  await page.evaluate(() => {
+    const x = JSON.parse(localStorage.getItem('bs.extra'));
+    x.ts = new Date(Date.now() - 20 * 60000).toISOString();
+    localStorage.setItem('bs.extra', JSON.stringify(x));
+    window.BetweenStations.pollExtra();
+  });
+  await page.waitForSelector('.extra-block .extra-slow');
+  check(/已 20 分钟/.test(await textOf(page, '.extra-block .extra-status')) && /比平时慢/.test(await textOf(page, '.extra-block .extra-slow')),
+    'after 20 minutes: 「已 20 分钟」 and the 「比平时慢」 notice');
+  await page.click('.extra-block .extra-stop');
+  await toastHas(/已停止这次生成/);
+  await page.waitForSelector('.extra-block .chip');
+  check(JSON.stringify(cancels) === '[9004]' && /已停止这次生成/.test(await textOf(page, '.extra-block .extra-status')) &&
+    await page.locator('.extra-block .chip').count() === 5 && await page.locator('.extra-block .extra-stop').count() === 0,
+    '「停止生成」 cancels run 9004 (POST …/runs/9004/cancel), says so and offers the buttons again');
 
   // everything read: the block moves to the top of 今日精选
   await page.evaluate((ids) => { const m = {}; ids.forEach((id) => { m[id] = Date.now(); }); localStorage.setItem('bs.read', JSON.stringify(m)); }, idx1.editions[0].ids);

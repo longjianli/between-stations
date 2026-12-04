@@ -76,14 +76,14 @@
 2. **在手机上填一次**：网站右上角「设置」→ GitHub 同步。所有者和仓库名会按网址自动填好，分支 `main`，文件 `feedback.json`；粘贴 token 后点「测试连接」。
 3. **日常使用**：读完在文章底部点 👍 喜欢 / 👎 不感兴趣，可加标签（如「直觉很棒」「太偏技术」）和一句话。离线时先存在本机队列，有网时点顶部「同步偏好」合并写入 `feedback.json`。
 4. 第二天的流水线发现新反馈后，先把它提炼成不超过 200 字的 `taste_profile.md`，再用于 60% 的「偏好精选」名额。
-5. **再来一篇**：首页今日精选下面（全部读完时在最上面）有「读完了？再来一篇」，选 统计 / 经济 / AI / 经典 / 随便（经典 = 统计或经济方向发表 10 年以上的高被引论文）。网站用这个 token 启动一次工作流（action `extra`），从当天的候选池里现挑现写一篇，加进最新一期，大约 10 分钟；页面会显示进度，写好后提示「新的一篇到了」，卡片上标「加更」。一次只能排一篇；第二天 05:00 的新一期不受影响。
+5. **再来一篇**：首页今日精选下面（全部读完时在最上面）有「读完了？再来一篇」，选 统计 / 经济 / AI / 经典 / 随便（经典 = 统计或经济方向发表 10 年以上的高被引论文）。网站用这个 token 启动一次工作流（action `extra`），从当天的候选池里现挑现写一篇，加进最新一期，大约 10 分钟；页面会显示进度，写好后提示「新的一篇到了」，卡片上标「加更」。一次只能排一篇；第二天 05:00 的新一期不受影响。生成中随时可以点「停止生成」；超过 15 分钟会提示「比平时慢」。一次运行最多约 35 分钟（见第七节），没成功时页面会写明原因：订阅额度暂时用完、Claude 登录失效、Claude 太慢或繁忙，或这次没有候选通过质量检查。
 6. **收藏也一起同步**：卡片右上角的 ☆、文章顶部和底部的「☆ 收藏」都能收藏，右上角 ★ 进入「我的收藏」。收藏的增减会随「同步偏好」写进 `feedback.json` 的 `favorites` 字段（按时间以最后一次操作为准）；换手机或清了浏览器数据后，填好 token 点一次「同步偏好」就能恢复。
 
 token 的边界：
 
 - token 只存在这台手机的 localStorage 里，只发往 `api.github.com`，不进代码也不进仓库。随时可以在 GitHub 的 token 页面撤销。
 - Fine-grained token 最细只能做到「一个仓库 + Contents 读写」，**无法限定到单个文件**；网站代码只读写 `feedback.json` 这一个文件。
-- Actions 读写权限让这个 token 能启动、取消、重跑本仓库的工作流，但不能修改工作流文件（那需要单独的 Workflows 权限）。网站只用它启动 `extra` 并查看那次运行的状态。
+- Actions 读写权限让这个 token 能启动、取消、重跑本仓库的工作流，但不能修改工作流文件（那需要单独的 Workflows 权限）。网站只用它启动 `extra`、查看那次运行的状态和失败原因，以及在你点「停止生成」时取消那次运行。
 - **私有反馈仓库（可选）**：如果不想公开反馈，或不想让手机上的 token 能写网站仓库，可以另建一个私有仓库（如 `bs-feedback`），让 token 只授权这个仓库，并在网站设置里把仓库名改成它。然后在本仓库 Settings → Secrets and variables → Actions：
   - Variables 加 `FEEDBACK_REPO`，值为 `<用户名>/bs-feedback`；
   - Secrets 加 `FEEDBACK_TOKEN`，可以是另一个只对该私有仓库有 Contents 只读权限的 token。
@@ -153,7 +153,7 @@ feedback.json ──(有新反馈)──▶ taste_profile.md（≤200 字）
 | `BS_WEB_RESEARCH` | `1` | 设为 `0` 关闭摘要类文章的联网核实 |
 | `FEEDBACK_REPO` | 空 | 反馈放在另一个仓库时填 `owner/repo` |
 
-其余参数都在 `pipeline/config.py`：配额 `DAILY_QUOTA`、探索比例 `EXPLOIT_PROB`、池子大小与构成 `POOL_SIZE` / `POOL_MIX`、期刊与博客列表、`CURATED_SCHOLARS`、禁用词等。
+其余参数都在 `pipeline/config.py`：配额 `DAILY_QUOTA`、探索比例 `EXPLOIT_PROB`、池子大小与构成 `POOL_SIZE` / `POOL_MIX`、期刊与博客列表、`CURATED_SCHOLARS`、禁用词，以及时限 `LLM_CALL_TIMEOUT` / `RUN_BUDGET_MIN`（见第七节）等。
 
 ## 五、用量与费用
 
@@ -182,7 +182,8 @@ python -m pipeline.run_daily --mock
 |---|---|
 | `python scripts/check_sources.py --pools` | 信源健康检查和候选池预览 |
 | `BS_LLM=claude-code python -m pipeline.run_daily --dry-run` | 用本机已登录的 Claude Code 真实生成，但不写入网站 |
-| `python -m pipeline.run_daily --extra 1 --topic llm` | 给最新一期加 1 篇（「再来一篇」；`--mock --dry-run` 可先试跑） |
+| `python -m pipeline.run_daily --extra 1 --topic llm` | 给最新一期加 1 篇（「再来一篇」；`--mock --dry-run` 可先试跑；`--budget-min` 改时间预算） |
+| `python -m unittest discover -s tests -v` | Python 单元测试：时限与「提前结束」（用假的 `claude` 程序）、信源辅助函数；不联网 |
 | `python -m http.server -d site 8000` | 本地预览 `http://localhost:8000` |
 | `node tests/md.test.js` | Markdown 与公式渲染单元测试 |
 | `node tests/e2e_offline.js` | Playwright 离线端到端测试（需要 playwright 和 Chromium） |
@@ -190,6 +191,8 @@ python -m pipeline.run_daily --mock
 
 ## 七、已知限制
 
+- **时限**：正常情况下选稿约 10 秒、联网核实约 1–2 分钟、写作 2–5 分钟。每次调用 Claude 都有上限（选稿 6 分钟、核实 10 分钟、写作 15 分钟），整次运行也有预算（日更 105 分钟，「再来一篇」28 分钟），剩余时间不够写完一篇就不再开始新的；Claude Code 自己的 API 重试也限制为 3 次（它默认最多 10 次，每次可能等 3 分钟）。工作流步骤另有兜底：「再来一篇」35 分钟、日更 115 分钟。
+- **提前结束**：订阅额度用完、Claude 登录失效、Claude 太慢或繁忙、没有候选通过质量检查时，运行会提前结束，Actions 运行页会多出一个红色的 `Stopped (…)` 步骤写明原因，网站的「再来一篇」也会显示同样的原因。日更提前结束时，已经写好的文章照常发布。
 - OUP 旗下期刊的 RSS 常拒绝自动化访问：Biometrika、JRSS-B、REStud 直接用 Crossref 和 OpenAlex，QJE 的 RSS 失败时同样回退到它们。
 - Money Stuff、The Diff 等付费博客的 RSS 只给开头；正文不足 1500 字时直接跳过，不凭标题补写。
 - arXiv API 限速约每 3 秒一次。学者检索已合并为批量查询，偶发 429 会退避重试。

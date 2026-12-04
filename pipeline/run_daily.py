@@ -7,6 +7,9 @@
     python -m pipeline.run_daily --extra 1 --topic llm  # the reader's 「再来一篇」: add one article to the
                                                       # latest edition (any = random topic, classic = a
                                                       # stat/econ paper at least CLASSIC_MIN_AGE years old)
+
+Every run has a time budget (config.RUN_BUDGET_MIN, or --budget-min): a slow API, a used-up plan or a failed
+sign-in ends it early with a reason code (GitHub step output `stop`, shown by the reader's 「再来一篇」).
 """
 from __future__ import annotations
 
@@ -19,7 +22,7 @@ from pathlib import Path
 
 from . import config, editor, fulltext, prompts, schedule, store, taste, writer
 from .candidates import SourceReport, build_pools
-from .llm import LLMError, make_client
+from .llm import Budget, LLMError, LLMStop, OutOfTime, make_client
 from .util import ROOT, iso_utc, log, setup_logging, today_et, truncate, write_json
 
 
@@ -45,9 +48,22 @@ def fill_topic(llm, topic: str, pool, taste_md: str, rng: random.Random, date: s
     picks: list[editor.Pick] = []
     articles: list[dict] = []
     exclude: set[int] = set()
+    try:
+        _fill_slots(llm, topic, pool, taste_md, rng, date, used_keys, log_rows, quota, classic_min, picks, articles, exclude)
+    except LLMStop as e:
+        e.partial = getattr(e, "partial", []) + articles   # finished articles still get published
+        raise
+    return articles
+
+
+def _fill_slots(llm, topic, pool, taste_md, rng, date, used_keys, log_rows, quota, classic_min, picks, articles,
+                exclude) -> None:
     for slot in range(quota):
         mode = editor.draw_mode(rng)                      # independent 60/40 draw for every pick
         for attempt in range(config.MAX_CANDIDATE_ATTEMPTS):
+            if llm.budget.left() < config.MIN_SECONDS_FOR_ARTICLE:
+                raise OutOfTime(f"{topic} slot {slot + 1}: less than {config.MIN_SECONDS_FOR_ARTICLE // 60} minutes "
+                                f"of the run's {llm.budget.minutes:g}-minute budget left; not starting another article")
             # Classic floor: once the remaining slots are only just enough, they go to classics. The last
             # attempt of a slot is open to every candidate, so a slot is never lost to the rule.
             need = classic_min - sum(1 for p in picks if p.candidate.is_classic)
@@ -92,18 +108,42 @@ def fill_topic(llm, topic: str, pool, taste_md: str, rng: random.Random, date: s
             break
         else:
             log.warning("%s slot %d: no candidate passed after %d attempts", topic, slot + 1, config.MAX_CANDIDATE_ATTEMPTS)
-    return articles
 
 
 def step_summary(date: str, articles: list[dict], rows: list[dict], report: SourceReport, usage: str, seed: int,
-                 extra: bool = False) -> str:
+                 extra: bool = False, stop: tuple[str, str] | None = None) -> str:
     head = f"## Between Stations · {'extra article for the ' if extra else ''}{date}{' edition' if extra else ''}"
-    lines = [head, "", f"Pool seed: `{seed}` · {len(articles)} article(s) · {usage}", "",
-             "| topic | slot | mode | candidate | status |", "|---|---|---|---|---|"]
+    lines = [head, ""]
+    if stop:
+        lines += [f"> **Stopped early ({stop[0]}):** {stop[1]}", ""]
+    lines += [f"Pool seed: `{seed}` · {len(articles)} article(s) · {usage}", "",
+              "| topic | slot | mode | candidate | status |", "|---|---|---|---|---|"]
     for r in rows:
         lines.append(f"| {r['topic']} | {r['slot']} | {r['mode']} | [{r['title'][:70]}]({r['url']}) | {r['status']} |")
     lines += ["", report.markdown()]
     return "\n".join(lines)
+
+
+STOP_HINTS = {
+    "usage-limit": "The Claude plan's usage limit is used up; it works again after the reset time in the message.",
+    "auth": "Claude Code could not sign in; create a new token with `claude setup-token` and update the secret.",
+    "out-of-time": "Claude answered too slowly; the run stopped at its time budget.",
+    "busy": "Claude did not answer in time (slow or overloaded); try again later.",
+    "no-article": "No candidate passed the quality checks this time.",
+    "no-edition": "No edition has been published yet.",
+}
+
+
+def report_stop(reason: str, message: str, *, error: bool = True) -> None:
+    """Tell the workflow (and through it the reader's 「再来一篇」) why this run ended early."""
+    (log.error if error else log.warning)("stopped early (%s): %s", reason, message)
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+            f.write(f"stop={reason}\n")
+    if os.environ.get("GITHUB_ACTIONS"):
+        text = f"{STOP_HINTS.get(reason, '')} {message}".strip()
+        text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")[:900]
+        print(f"::{'error' if error else 'warning'} title=Stopped early ({reason})::{text}", flush=True)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -121,16 +161,21 @@ def main(argv: list[str] | None = None) -> int:
                     help=f"add N (1-{config.EXTRA_MAX}) more articles to the latest published edition")
     ap.add_argument("--topic", default="any", choices=["any", "classic", *config.TOPICS],
                     help="with --extra: the topic (any = a random one; classic = an older stat/econ classic)")
+    ap.add_argument("--budget-min", type=float, metavar="MIN",
+                    help="time budget for the whole run (default: %s minutes, %s with --extra)"
+                         % (config.RUN_BUDGET_MIN["daily"], config.RUN_BUDGET_MIN["extra"]))
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args(argv)
     setup_logging(args.verbose)
 
     extra = max(0, min(args.extra, config.EXTRA_MAX))
+    # The clock starts now, so slow sources count against the budget too.
+    budget = Budget(args.budget_min or config.RUN_BUDGET_MIN["extra" if extra else "daily"])
     if extra:
         # 「再来一篇」: the new article joins the edition being read, so tomorrow's run is unaffected.
         date = store.latest_real_date()
         if not date:
-            log.error("No edition has been published yet: run the daily edition first.")
+            report_stop("no-edition", "No edition has been published yet: run the daily edition first.")
             return 1
     else:
         date = args.date or today_et().isoformat()
@@ -157,51 +202,70 @@ def main(argv: list[str] | None = None) -> int:
         llm = make_client(args.mock, seed)
         if not llm.mock:
             llm.model          # resolve now, so a bad key or model fails before any source is fetched
+    except LLMStop as e:
+        report_stop(e.reason, str(e))
+        return 2
     except LLMError as e:
         log.error("%s", e)
         return 2
+    llm.budget = budget
+    log.info("time budget: %g minutes", budget.minutes)
 
     history = store.load_history()
     if args.force and not extra:
         store.forget_date(history, date)
     hkeys = store.history_keys(history)
 
-    try:
-        taste_md = taste.update(llm, history) if not dry or args.mock else taste.current_profile()
-    except LLMError as e:
-        log.warning("taste profile update failed (%s); using the previous profile", e)
-        taste_md = taste.current_profile()
-
     report = SourceReport()
-    pools = build_pools(seed, hkeys, rng, report)
     rows: list[dict] = []
     used: set[str] = set()
     articles: list[dict] = []
-    for topic in topics:
-        if not pools.get(topic):
-            log.error("pool %s is empty: skipping topic today", topic)
-            continue
-        if extra:
-            want_now = extra - len(articles)
-            articles += fill_topic(llm, topic, pools[topic], taste_md, rng, date, used, rows, quota=want_now,
-                                   classic_min=want_now if args.topic == "classic" else 0)
-            if len(articles) >= extra:
-                break
-        else:
-            articles += fill_topic(llm, topic, pools[topic], taste_md, rng, date, used, rows)
+    stopped: LLMStop | None = None
+    try:
+        try:
+            taste_md = taste.update(llm, history) if not dry or args.mock else taste.current_profile()
+        except LLMError as e:
+            log.warning("taste profile update failed (%s); using the previous profile", e)
+            taste_md = taste.current_profile()
+
+        pools = build_pools(seed, hkeys, rng, report)
+        for topic in topics:
+            if not pools.get(topic):
+                log.error("pool %s is empty: skipping topic today", topic)
+                continue
+            if extra:
+                want_now = extra - len(articles)
+                articles += fill_topic(llm, topic, pools[topic], taste_md, rng, date, used, rows, quota=want_now,
+                                       classic_min=want_now if args.topic == "classic" else 0)
+                if len(articles) >= extra:
+                    break
+            else:
+                articles += fill_topic(llm, topic, pools[topic], taste_md, rng, date, used, rows)
+    except LLMStop as e:          # a used-up plan, a failed sign-in or the time budget: no point going on
+        stopped = e
+        articles += getattr(e, "partial", [])
+    want = extra or sum(config.DAILY_QUOTA[t] for t in topics)
+    stop: tuple[str, str] | None = None
+    if stopped:
+        stop = (stopped.reason, str(stopped))
+    elif not articles:
+        busy = getattr(llm, "trouble", 0)
+        stop = ("busy", f"{busy} Claude call(s) timed out or failed with a server error") if busy else \
+            ("no-article", "no candidate passed the quality gate")
     if extra:
         # The reader's page finds "its" article by the Actions run that wrote it.
         stamp = {"at": iso_utc(), "run": os.environ.get("GITHUB_RUN_ID") or None}
         for a in articles:
             a["extra"] = dict(stamp)
 
-    summary = step_summary(date, articles, rows, report, llm.usage.summary(), seed, extra=bool(extra))
+    summary = step_summary(date, articles, rows, report, llm.usage.summary(), seed, extra=bool(extra), stop=stop)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write(summary + "\n")
     log.info(llm.usage.summary())
-    want = extra or sum(config.DAILY_QUOTA[t] for t in topics)
     log.info("generated %d/%d articles", len(articles), want)
+    if stop:
+        report_stop(*stop, error=not articles)    # with some articles done, the run still publishes them
 
     if dry:
         out = Path(args.out) if args.out else ROOT / "build" / f"dry-run-{date}.json"
@@ -209,7 +273,7 @@ def main(argv: list[str] | None = None) -> int:
         log.info("dry run: wrote %s (site/data untouched)", out)
         return 0 if articles else 1
     if not articles:
-        log.error("no article passed the quality gate today; nothing published")
+        log.error("nothing published")
         return 1
     index = store.publish_extra(date, articles) if extra else store.publish_edition(date, articles)
     store.remember(history, articles)

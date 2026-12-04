@@ -21,6 +21,14 @@ class FetchError(Exception):
     pass
 
 
+class _Retry(Retry):
+    """urllib3 sleeps for whatever Retry-After a server sends (an hour, if it says so): cap it."""
+
+    def get_retry_after(self, response):
+        after = super().get_retry_after(response)
+        return None if after is None else min(after, config.HTTP_MAX_RETRY_AFTER)
+
+
 _session: requests.Session | None = None
 _lock = threading.Lock()
 _last_hit: dict[str, float] = {}
@@ -31,7 +39,7 @@ def session() -> requests.Session:
     global _session
     if _session is None:
         s = requests.Session()
-        retry = Retry(total=3, connect=3, read=2, status=3, backoff_factor=1.5,
+        retry = _Retry(total=3, connect=3, read=2, status=3, backoff_factor=1.5,
                       status_forcelist=(429, 500, 502, 503, 504), allowed_methods=("GET", "HEAD"),
                       respect_retry_after_header=True, raise_on_status=False)
         adapter = HTTPAdapter(max_retries=retry, pool_connections=16, pool_maxsize=16)
@@ -60,6 +68,7 @@ def get(url: str, *, params: dict | None = None, headers: dict | None = None, ap
     if headers:
         h.update(headers)
     _throttle(url)
+    started = time.monotonic()
     try:
         r = session().get(url, params=params, headers=h, timeout=timeout or config.HTTP_TIMEOUT, stream=True,
                           allow_redirects=True)
@@ -71,6 +80,8 @@ def get(url: str, *, params: dict | None = None, headers: dict | None = None, ap
             size += len(chunk)
             if size > max_bytes:
                 raise FetchError(f"response larger than {max_bytes} bytes: {url}")
+            if time.monotonic() - started > config.HTTP_MAX_SECONDS:     # a server trickling bytes forever
+                raise FetchError(f"download took over {config.HTTP_MAX_SECONDS}s: {url[:160]}")
             chunks.append(chunk)
         r._content = b"".join(chunks)
     except requests.RequestException as e:

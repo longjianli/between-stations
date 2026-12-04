@@ -7,8 +7,11 @@ import json
 import logging
 import os
 import re
+import signal
 import tempfile
+import threading
 import unicodedata
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable
 from urllib.parse import urlsplit
@@ -28,6 +31,26 @@ def setup_logging(verbose: bool = False) -> None:
     )
     for noisy in ("urllib3", "httpx", "httpcore", "anthropic", "trafilatura", "charset_normalizer"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+
+
+@contextmanager
+def time_limit(seconds: float, what: str = "operation"):
+    """Raise TimeoutError if the block runs longer than `seconds`: a guard for pure-Python work that can spin
+    on odd input (PDF parsing). Needs SIGALRM, so it only applies in the main thread on POSIX."""
+    if seconds <= 0 or not hasattr(signal, "setitimer") or threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    def _expired(signum, frame):
+        raise TimeoutError(f"{what} took longer than {seconds:g}s")
+
+    previous = signal.signal(signal.SIGALRM, _expired)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
 
 
 # --------------------------------------------------------------------------- JSON I/O

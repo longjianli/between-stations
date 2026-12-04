@@ -95,6 +95,14 @@ FULLTEXT_MAX_CHARS = 60000           # source text handed to the writer (keeps p
 FULLTEXT_EVIDENCE_CHARS = 6000       # >= this much real body text -> evidence = "fulltext"
 MAX_CANDIDATE_ATTEMPTS = 3           # per slot: if a pick fails the quality gate, re-ask the editor
 
+# Time limits. A slow or overloaded API, or a used-up plan, must end a run quickly instead of holding it (and
+# the 「再来一篇」 spinner) for an hour: every LLM call has a cap, and the whole run has a budget. Typical times:
+# editor ~10 s, research ~1.5 min, writer ~2-5 min, so the caps leave ample room for a slow day.
+LLM_CALL_TIMEOUT = {"taste": 300, "editor": 360, "research": 600, "writer": 900}   # seconds per call
+RUN_BUDGET_MIN = {"daily": 105, "extra": 28}   # minutes; the workflow step's own timeout is a little longer
+MIN_SECONDS_FOR_ARTICLE = 300        # don't start on another candidate with less time than this left
+CLI_MAX_RETRIES = 3                  # Claude Code's own API retries per call (its default of 10 can take 30 min)
+
 DETAILED_HEADINGS = {
     "zh": ["## 一、研究设定与核心痛点", "## 二、核心机制与关键细节", "## 三、实证结果或关键案例", "## 四、核心假设、边界与延伸"],
     "en": ["## 1. Setup and Core Question", "## 2. Mechanism and Key Details", "## 3. Empirical Evidence or Key Case",
@@ -112,7 +120,10 @@ CONTACT_EMAIL = _env("CONTACT_EMAIL")                               # optional: 
 OPENALEX_API_KEY = _env("OPENALEX_API_KEY")                         # recommended (free key, metered API)
 USER_AGENT_FEEDS = "Mozilla/5.0 (compatible; BetweenStationsReader/1.0; personal RSS reader)"
 USER_AGENT_API = "BetweenStations/1.0 (personal reading pipeline" + (f"; mailto:{CONTACT_EMAIL}" if CONTACT_EMAIL else "") + ")"
-HTTP_TIMEOUT = 30
+HTTP_TIMEOUT = 30                    # per connect/read; HTTP_MAX_SECONDS caps a whole download
+HTTP_MAX_SECONDS = 120
+HTTP_MAX_RETRY_AFTER = 30            # a server's Retry-After is honoured up to this many seconds per retry
+PDF_MAX_SECONDS = 60                 # text extraction from one PDF
 HOST_MIN_INTERVAL = {"export.arxiv.org": 3.2, "arxiv.org": 1.0, "api.openalex.org": 0.12, "api.crossref.org": 0.25}
 
 # --------------------------------------------------------------------------- journals

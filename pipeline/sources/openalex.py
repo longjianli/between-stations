@@ -172,9 +172,19 @@ def lookup_dois(dois: Iterable[str]) -> dict[str, dict]:
 
 
 def lookup_arxiv(ids: Iterable[str]) -> dict[str, dict]:
+    """{arXiv id: work}. OpenAlex can answer an arXiv DOI with the merged, published work, whose own DOI is the
+    journal's: those are matched through their arXiv locations instead."""
     ids = [a for a in {norm_arxiv(x) for x in ids} if a]
-    by_doi = lookup_dois(f"10.48550/arxiv.{a}" for a in ids)
-    return {d.split("10.48550/arxiv.", 1)[1]: w for d, w in by_doi.items()}
+    wanted, out = set(ids), {}
+    for w in lookup_dois(f"10.48550/arxiv.{a}" for a in ids).values():
+        keys = {norm_arxiv(arxiv_from_doi(w.get("doi")))}
+        for loc in [w.get("primary_location") or {}] + list(w.get("locations") or []):
+            m = re.search(r"arxiv\.org/(?:abs|pdf)/([^?#\s]+)", (loc or {}).get("landing_page_url") or "")
+            if m:
+                keys.add(norm_arxiv(m.group(1)))
+        for a in keys & wanted:
+            out[a] = w
+    return out
 
 
 # --------------------------------------------------------------------------- gated recent papers

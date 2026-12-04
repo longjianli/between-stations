@@ -414,6 +414,9 @@ a.tool { text-decoration: none; }
 .extra-chips .chip[disabled] { opacity: 0.5; }
 .extra-block .row + .extra-chips { margin-top: 14px; }
 .extra-block .row:first-of-type { border-top: 0; }
+.extra-slow { margin-top: -4px; }
+.extra-actions { margin: 2px 0 6px; }
+.extra-stop[disabled] { opacity: 0.5; }
 .extra-spin {
   display: inline-block;
   width: 11px; height: 11px;

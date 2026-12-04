@@ -58,6 +58,11 @@
       extraReadyToast: '新的一篇到了：{title}', extraOpen: '去看看', extraTag: '加更',
       extraFailed: '这次没生成成功', extraWhyCancelled: '（运行被取消）', extraWhyTimeout: '（等太久了）',
       extraWhyNoRun: '（GitHub 上没看到这次运行）', extraLog: '查看运行记录 ↗', extraOffline: '当前离线：有网时再来一篇',
+      extraWhyUsage: '：Claude 订阅的用量额度暂时用完了，等额度重置后再试（重置时间可以在 Claude 的用量页面看到）。',
+      extraWhyAuth: '：Claude 登录失效了。需要在电脑上重新运行 claude setup-token，再更新 GitHub 里的 CLAUDE_CODE_OAUTH_TOKEN。',
+      extraWhyBusy: '：Claude 回应太慢或太忙，过一会儿再试。', extraWhyNoArticle: '：这次没有候选文章通过质量检查，换个主题试试。',
+      extraSlow: '比平时慢（一般 6–10 分钟）。可能是 Claude 那边正忙，或订阅额度暂时用完了。可以再等等，也可以先停掉。',
+      extraStop: '停止生成', extraStopping: '正在停止…', extraStopped: '已停止这次生成。', extraStopFailed: '没能停止：{msg}',
       extraNeedToken: '「再来一篇」要用设置里的 GitHub token（需要 Actions 权限）。',
       extraNoActions: '这个 token 还不能启动生成：在 GitHub 上编辑它，把 Permissions 里的 Actions 设为 Read and write（token 不变）；或在设置里用链接新建一个。',
       extraNoWorkflow: '找不到能「再来一篇」的工作流：请确认仓库里的 .github/workflows/daily.yml 是最新版。',
@@ -113,6 +118,11 @@
       extraReadyToast: 'New article: {title}', extraOpen: 'Open', extraTag: 'Extra',
       extraFailed: "This one didn't work out", extraWhyCancelled: ' (the run was cancelled)', extraWhyTimeout: ' (took too long)',
       extraWhyNoRun: ' (no run showed up on GitHub)', extraLog: 'Run log ↗', extraOffline: "You're offline. Try again when you're back online.",
+      extraWhyUsage: ": the Claude plan's usage limit is used up for now. Try again after it resets (Claude's usage page shows when).",
+      extraWhyAuth: ': Claude sign-in failed. Run claude setup-token on a computer, then update the CLAUDE_CODE_OAUTH_TOKEN secret on GitHub.',
+      extraWhyBusy: ': Claude answered too slowly or was overloaded. Try again in a while.', extraWhyNoArticle: ': no candidate passed the quality checks this time. Try another topic.',
+      extraSlow: "Slower than usual (it normally takes 6–10 minutes). Claude may be busy, or the plan's usage limit may be used up for now. Wait a little longer, or stop it.",
+      extraStop: 'Stop', extraStopping: 'Stopping…', extraStopped: 'Stopped.', extraStopFailed: "Couldn't stop it: {msg}",
       extraNeedToken: '“One more” uses the GitHub token from Settings (it needs the Actions permission).',
       extraNoActions: "This token can't start runs: edit it on GitHub and set Actions to Read and write (the token stays the same), or create a new one from the link in Settings.",
       extraNoWorkflow: "No workflow that can add an article: make sure .github/workflows/daily.yml in the repository is up to date.",
@@ -1344,6 +1354,13 @@
 
   var WORKFLOW_FILE = 'daily.yml';
   var EXTRA_TOPICS = ['stat', 'econ', 'llm', 'classic', 'any'];
+  var EXTRA_SLOW_MIN = 15;     // usually 6-10 minutes: past this, say so and offer to stop
+  // Why a run failed: codes from the workflow's "Stopped (code): ..." steps, plus the page's own.
+  var EXTRA_WHY = {
+    'usage-limit': 'extraWhyUsage', auth: 'extraWhyAuth', busy: 'extraWhyBusy', 'out-of-time': 'extraWhyBusy',
+    'no-article': 'extraWhyNoArticle', cancelled: 'extraWhyCancelled', timeout: 'extraWhyTimeout',
+    timed_out: 'extraWhyTimeout', norun: 'extraWhyNoRun'
+  };
   var extraTimer = null;
 
   function getExtra() { var x = store.getJSON(KEYS.extra, null); return x && typeof x === 'object' && x.ts ? x : null; }
@@ -1384,7 +1401,13 @@
         h('span', { class: 'extra-spin', 'aria-hidden': 'true' }),
         t(x.queued ? 'extraQueued' : 'extraRunning', { topic: extraTopicLabel(x.topic), m: mins }),
         x.url ? [' · ', h('a', { href: x.url, target: '_blank', rel: 'noopener' }, t('extraProgress'))] : null));
-      return box;    // one at a time: no buttons while it is on its way
+      if (!x.queued && mins >= EXTRA_SLOW_MIN) { box.appendChild(h('p', { class: 'extra-help extra-slow' }, t('extraSlow'))); }
+      if (x.run) {      // one at a time: no topic buttons while it is on its way, only a way to stop it
+        box.appendChild(h('div', { class: 'extra-actions' }, h('button', {
+          type: 'button', class: 'btn extra-stop', disabled: S.extraBusy ? true : null, onclick: stopExtra
+        }, t(S.extraBusy ? 'extraStopping' : 'extraStop'))));
+      }
+      return box;
     }
     if (x && x.state === 'done') {
       var got = extraArticles(x), rm = readMap();
@@ -1399,8 +1422,9 @@
         box.appendChild(h('p', { class: 'extra-status' }, h('span', { class: 'extra-spin', 'aria-hidden': 'true' }), t('extraLoading')));
       }
     } else if (x && x.state === 'failed') {
-      var why = { cancelled: 'extraWhyCancelled', timeout: 'extraWhyTimeout', norun: 'extraWhyNoRun' }[x.why];
-      box.appendChild(h('p', { class: 'extra-status is-error' }, t('extraFailed') + (why ? t(why) : ''),
+      var why = EXTRA_WHY[x.why];
+      box.appendChild(h('p', { class: 'extra-status is-error' },
+        x.why === 'stopped' ? t('extraStopped') : t('extraFailed') + (why ? t(why) : ''),
         x.url ? [' · ', h('a', { href: x.url, target: '_blank', rel: 'noopener' }, t('extraLog'))] : null));
     } else {
       box.appendChild(h('p', { class: 'extra-help' }, t('extraHelp')));
@@ -1459,6 +1483,54 @@
     });
   }
 
+  // Cancel the run this page started (the token's Actions: Read and write covers it).
+  function stopExtra() {
+    var x = getExtra();
+    if (!x || x.state !== 'running' || !x.run || S.extraBusy) { return; }
+    var cfg = ghConfig();
+    if (!cfg.owner || !cfg.repo || !cfg.token) { toast(t('extraNeedToken'), { ms: 6000 }); return; }
+    S.extraBusy = true;
+    renderExtraBlocks();
+    fetch(repoUrl(cfg) + '/actions/runs/' + encodeURIComponent(x.run) + '/cancel', {
+      method: 'POST', headers: ghHeaders(cfg.token, 'application/vnd.github+json'), cache: 'no-store'
+    }).then(function (r) {
+      if (r.status === 409) { return false; }        // it finished in the meantime: the next poll says how
+      if (!r.ok) { throw ghError(r); }
+      return true;
+    }).then(function (cancelled) {
+      var cur = getExtra();
+      if (cancelled && cur && cur.ts === x.ts && cur.state === 'running') {
+        cur.state = 'failed';
+        cur.why = 'stopped';
+        setExtra(cur);
+        toast(t('extraStopped'), { ms: 4000 });
+      } else {
+        scheduleExtraPoll(500);
+      }
+    }).catch(function (e) {
+      toast(t('extraStopFailed', { msg: extraErrorMessage(e) }), { ms: 10000 });
+    }).then(function () {
+      S.extraBusy = false;
+      renderExtraBlocks();
+    });
+  }
+
+  // A failed run names its reason in a "Stopped (code): ..." step; a run that hit the workflow's own
+  // time limit has none, so a long run counts as a timeout.
+  function extraFailReason(cfg, run) {
+    return ghJSON(cfg, repoUrl(cfg) + '/actions/runs/' + encodeURIComponent(run.id) + '/jobs?per_page=20').then(function (j) {
+      var why = null;
+      ((j && j.jobs) || []).forEach(function (job) {
+        ((job && job.steps) || []).forEach(function (st) {
+          var m = /^Stopped \(([a-z-]+)\)/.exec((st && st.name) || '');
+          if (m && st.conclusion && st.conclusion !== 'skipped') { why = m[1]; }
+        });
+      });
+      var took = (Date.parse(run.updated_at) || 0) - (Date.parse(run.run_started_at) || 0);
+      return why || (took > 30 * 60000 ? 'timeout' : null);
+    }).catch(function () { return null; });
+  }
+
   function scheduleExtraPoll(ms) { clearTimeout(extraTimer); extraTimer = setTimeout(pollExtra, ms); }
 
   function pollExtra() {
@@ -1490,14 +1562,28 @@
       cur.url = safeUrl(run.html_url);
       cur.queued = /^(queued|waiting|pending|requested)$/.test(run.status || '');
       if (run.status === 'completed') {
-        if (run.conclusion === 'success') { cur.state = 'done'; cur.tries = 0; }
-        else { cur.state = 'failed'; cur.why = run.conclusion || 'failure'; }
+        if (run.conclusion === 'success') {
+          cur.state = 'done';
+          cur.tries = 0;
+          setExtra(cur);
+          renderExtraBlocks();
+          refreshForExtra();
+          return;
+        }
+        cur.state = 'failed';
+        cur.why = run.conclusion || 'failure';
         setExtra(cur);
         renderExtraBlocks();
-        if (cur.state === 'done') { refreshForExtra(); }
+        if (run.conclusion === 'failure' || run.conclusion === 'timed_out') {
+          extraFailReason(cfg, run).then(function (why) {
+            var now = getExtra();
+            if (why && now && now.ts === cur.ts && now.state === 'failed') { now.why = why; setExtra(now); renderExtraBlocks(); }
+          });
+        }
         return;
       }
-      if (age > 90 * 60000) { cur.state = 'failed'; cur.why = 'timeout'; }
+      // The workflow bounds a run's time itself (and the page can stop it): this only guards a lost run.
+      if (age > 6 * 3600000) { cur.state = 'failed'; cur.why = 'timeout'; }
       setExtra(cur);
       renderExtraBlocks();
       if (cur.state === 'running') { scheduleExtraPoll(20000); }
