@@ -6,7 +6,8 @@
 # exists, into a no-op of a few seconds. The 12:23 UTC run is a catch-up for the occasional scheduled
 # run that GitHub delays or drops.
 #
-# Manual run: Actions > Daily edition > Run workflow, then pick an action.
+# Manual run: Actions > Daily edition > Run workflow, then pick an action. The reader's 「再来一篇」 button
+# starts the same thing through the API (action extra), with the fine-grained token saved on the phone.
 # Pushes that change the site itself (site/**) are deployed without generating anything. The reader's
 # feedback.json commits do not match these paths, so they never trigger a run.
 
@@ -20,10 +21,15 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "publish = 生成今天这一期（已有则跳过）并部署；regenerate = 重写今天这一期；dry-run = 试跑不发布（结果在 Artifacts）；deploy-only = 只重新部署网站"
+        description: "publish = 生成今天这一期（已有则跳过）并部署；extra = 给最新一期再加 1 篇（主题见 topic）；regenerate = 重写今天这一期；dry-run = 试跑不发布（结果在 Artifacts）；deploy-only = 只重新部署网站"
         type: choice
-        options: [publish, regenerate, dry-run, deploy-only]
+        options: [publish, extra, regenerate, dry-run, deploy-only]
         default: publish
+      topic:
+        description: "extra 的主题：any = 随机；stat / econ / llm"
+        type: choice
+        options: [any, stat, econ, llm]
+        default: any
   push:
     branches: [main]
     paths: ["site/**", "scripts/stamp_sw.py", ".github/workflows/daily.yml"]
@@ -96,6 +102,7 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         env:
           ACTION: ${{ inputs.action || 'scheduled' }}
+          TOPIC: ${{ inputs.topic || 'any' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           DISABLE_AUTOUPDATER: "1"
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -112,6 +119,7 @@ jobs:
           case "$ACTION" in
             scheduled)  python -m pipeline.run_daily --respect-schedule ;;
             publish)    python -m pipeline.run_daily ;;
+            extra)      python -m pipeline.run_daily --extra 1 --topic "$TOPIC" ;;
             regenerate) python -m pipeline.run_daily --force ;;
             dry-run)    python -m pipeline.run_daily --dry-run --out build/dry-run.json ;;
           esac
@@ -127,6 +135,9 @@ jobs:
       - name: Commit and push the edition
         id: commit
         if: steps.gate.outputs.run == 'true' && inputs.action != 'dry-run'
+        env:
+          ACTION: ${{ inputs.action || 'scheduled' }}
+          TOPIC: ${{ inputs.topic || 'any' }}
         run: |
           git add site/data history.json taste_profile.md
           if git diff --cached --quiet; then
@@ -136,7 +147,11 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -q -m "Edition $(TZ=America/New_York date +%F)"
+          if [ "$ACTION" = "extra" ]; then
+            git commit -q -m "Extra article ($TOPIC) for the latest edition"
+          else
+            git commit -q -m "Edition $(TZ=America/New_York date +%F)"
+          fi
           # The reader's "sync feedback" button commits feedback.json to the same branch: rebase and retry.
           for attempt in 1 2 3 4 5; do
             if git push -q origin "HEAD:$GITHUB_REF_NAME"; then

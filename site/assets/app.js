@@ -23,7 +23,7 @@
   var KEYS = {
     lang: 'bs.lang', depth: 'bs.depth', theme: 'bs.theme', font: 'bs.font', filter: 'bs.filter',
     read: 'bs.read', fav: 'bs.fav', votes: 'bs.votes', queue: 'bs.queue', gh: 'bs.gh', lastSync: 'bs.lastSync',
-    favq: 'bs.favq', favInit: 'bs.favInit'
+    favq: 'bs.favq', favInit: 'bs.favInit', extra: 'bs.extra'
   };
   var FONT_MIN = 14, FONT_MAX = 24, FONT_DEFAULT = 17;
   var FB_TAGS = [
@@ -49,6 +49,18 @@
       noneInFilter: '这一天没有这个主题的文章。', prevEditions: '往期', allEditions: '全部往期 →',
       favorites: '收藏', allFavorites: '全部收藏 →', noFavorites: '还没有收藏。在文章里点 ☆ 即可收藏。',
       myFavorites: '我的收藏', olderEditions: '显示更早的往期', favSynced: '收藏已同步', favRestored: '已恢复 {n} 篇收藏',
+      extraTitle: '读完了？再来一篇', extraTitleAllRead: '今天的都读完了，再来一篇？', extraAny: '随便',
+      extraHelp: '现挑现写一篇，大约 10 分钟后加进今日精选。选个主题：',
+      extraStarting: '正在请 GitHub 开始生成…', extraStarted: '已开始生成，大约 10 分钟。先去读别的吧，好了会提示。',
+      extraRunning: '正在生成一篇{topic}文章 · 已 {m} 分钟', extraQueued: '排队中，前面还有一次运行 · 已 {m} 分钟',
+      extraProgress: '查看进度 ↗', extraLoading: '已生成，正在载入…', extraReady: '新的一篇到了：',
+      extraReadyToast: '新的一篇到了：{title}', extraOpen: '去看看', extraTag: '加更',
+      extraFailed: '这次没生成成功', extraWhyCancelled: '（运行被取消）', extraWhyTimeout: '（等太久了）',
+      extraWhyNoRun: '（GitHub 上没看到这次运行）', extraLog: '查看运行记录 ↗', extraOffline: '当前离线：有网时再来一篇',
+      extraNeedToken: '「再来一篇」要用设置里的 GitHub token（需要 Actions 权限）。',
+      extraNoActions: '这个 token 还不能启动生成：在 GitHub 上编辑它，把 Permissions 里的 Actions 设为 Read and write（token 不变）；或在设置里用链接新建一个。',
+      extraNoWorkflow: '找不到能「再来一篇」的工作流：请确认仓库里的 .github/workflows/daily.yml 是最新版。',
+      tokenCreate: '用预选好权限的链接新建 token ↗（仓库仍要自己选）',
       archiveTitle: '往期目录', favoritesTitle: '我的收藏', emptyLibrary: '书库还是空的。等待第一次自动更新。',
       read: '已读', fav: '收藏', unfav: '取消收藏', favOn: '★ 已收藏', favOff: '☆ 收藏',
       back: '返回目录', accessible: '科普版', detailed: '进阶版', versionLabel: '阅读版本',
@@ -74,7 +86,7 @@
       errNotFile: '设置的路径不是文件，请检查“文件路径”。', errGeneric: '同步失败：',
       settingsTitle: '设置', setSync: 'GitHub 同步', owner: '仓库所有者', repo: '仓库名', branch: '分支', path: '文件路径',
       token: 'Fine-grained Token', showToken: '显示', hideToken: '隐藏', clearToken: '清除',
-      tokenHelp: 'Token 只保存在这台设备的浏览器里（localStorage），只会发送给 api.github.com，绝不会写进网页代码或仓库。请在 GitHub → Settings → Developer settings → Fine-grained tokens 创建：Repository access 只选这一个仓库，Permissions 只开 Contents: Read and write。',
+      tokenHelp: 'Token 只保存在这台设备的浏览器里（localStorage），只会发送给 api.github.com，绝不会写进网页代码或仓库。请在 GitHub → Settings → Developer settings → Fine-grained tokens 创建：Repository access 只选这一个仓库，Permissions 开 Contents: Read and write（同步反馈和收藏）；想用「再来一篇」，再开 Actions: Read and write。',
       save: '保存', test: '测试连接', saved: '已保存', testing: '正在测试…',
       testOk: '已连接 {repo}。反馈文件{file}；写权限会在第一次同步时验证。', fileExists: '已存在', fileMissing: '尚不存在（首次同步时创建）',
       setReading: '阅读', fontSize: '正文字号', defaultDepth: '默认版本', language: '语言',
@@ -91,6 +103,18 @@
       noneInFilter: 'No articles on this topic in this edition.', prevEditions: 'Previous editions', allEditions: 'All editions →',
       favorites: 'Favorites', allFavorites: 'All favorites →', noFavorites: 'No favorites yet. Tap ☆ on an article to save it.',
       myFavorites: 'My favorites', olderEditions: 'Show older editions', favSynced: 'Favorites synced', favRestored: 'Restored {n} favorites',
+      extraTitle: 'Done reading? One more', extraTitleAllRead: "You've read today's edition. One more?", extraAny: 'Any',
+      extraHelp: 'Picked and written on demand; it joins today\'s edition in about 10 minutes. Pick a topic:',
+      extraStarting: 'Asking GitHub to start…', extraStarted: "Started. About 10 minutes; read something else, you'll get a note.",
+      extraRunning: 'Writing one more {topic}article · {m} min so far', extraQueued: 'Queued behind another run · {m} min so far',
+      extraProgress: 'Progress ↗', extraLoading: 'Done, loading…', extraReady: 'Your new article:',
+      extraReadyToast: 'New article: {title}', extraOpen: 'Open', extraTag: 'Extra',
+      extraFailed: "This one didn't work out", extraWhyCancelled: ' (the run was cancelled)', extraWhyTimeout: ' (took too long)',
+      extraWhyNoRun: ' (no run showed up on GitHub)', extraLog: 'Run log ↗', extraOffline: "You're offline. Try again when you're back online.",
+      extraNeedToken: '“One more” uses the GitHub token from Settings (it needs the Actions permission).',
+      extraNoActions: "This token can't start runs: edit it on GitHub and set Actions to Read and write (the token stays the same), or create a new one from the link in Settings.",
+      extraNoWorkflow: "No workflow that can add an article: make sure .github/workflows/daily.yml in the repository is up to date.",
+      tokenCreate: 'Create a token with these permissions preselected ↗ (pick the repository yourself)',
       archiveTitle: 'Archive', favoritesTitle: 'Favorites', emptyLibrary: 'The library is empty — waiting for the first automated edition.',
       read: 'Read', fav: 'Save', unfav: 'Remove from favorites', favOn: '★ Saved', favOff: '☆ Save',
       back: 'Back to contents', accessible: 'Accessible', detailed: 'Detailed', versionLabel: 'Version',
@@ -116,7 +140,7 @@
       errNotFile: 'The configured path is not a file. Check "File path".', errGeneric: 'Sync failed: ',
       settingsTitle: 'Settings', setSync: 'GitHub sync', owner: 'Owner', repo: 'Repository', branch: 'Branch', path: 'File path',
       token: 'Fine-grained token', showToken: 'Show', hideToken: 'Hide', clearToken: 'Clear',
-      tokenHelp: 'The token is stored only in this browser (localStorage) and is sent only to api.github.com — never into the site code or the repository. Create it under GitHub → Settings → Developer settings → Fine-grained tokens: select only this repository and grant only Contents: Read and write.',
+      tokenHelp: 'The token is stored only in this browser (localStorage) and is sent only to api.github.com — never into the site code or the repository. Create it under GitHub → Settings → Developer settings → Fine-grained tokens: select only this repository and grant Contents: Read and write (feedback and favorites); for “One more”, also Actions: Read and write.',
       save: 'Save', test: 'Test connection', saved: 'Saved', testing: 'Testing…',
       testOk: 'Connected to {repo}. Feedback file {file}; write access is checked on the first sync.', fileExists: 'exists', fileMissing: 'does not exist yet (created on first sync)',
       setReading: 'Reading', fontSize: 'Text size', defaultDepth: 'Default version', language: 'Language',
@@ -166,7 +190,7 @@
     filter: (function (v) { return v === 'stat' || v === 'econ' || v === 'llm' ? v : 'all'; })(store.get(KEYS.filter, 'all')),
     index: null, byId: {}, cat: {}, shards: {}, shardLoads: {},
     route: { name: 'home' }, routeKey: null, current: null, drafts: {}, syncing: false, modal: null,
-    swReg: null, warmGen: 0, build: null, archiveLimit: 0
+    swReg: null, warmGen: 0, build: null, archiveLimit: 0, extraBusy: false
   };
   var scrollMem = {};
 
@@ -537,6 +561,7 @@
       h('span', { class: 'toc-topic' }, topicName(a.topic, 1)),
       venue ? [sep(), h('span', { class: 'toc-venue' }, venue + (year ? ' ' + year : ''))] : null,
       modeBadge(a.selection_mode),
+      a.extra ? h('span', { class: 'tag-extra' }, t('extraTag')) : null,
       a.sample ? h('span', { class: 'tag-sample' }, t('sample')) : null,
       read ? h('span', { class: 'read-mark' }, '✓ ' + t('read')) : null
     );
@@ -595,6 +620,8 @@
       h('p', { class: 'page-sub' }, fmtDateLong(ed.date) + ' · ' + t('nArticles', { n: items.length }))
     ));
     if (ed.sample) { wrap.appendChild(h('p', { class: 'note' }, t('sampleNote'))); }
+    var allRead = items.length > 0 && items.every(function (x) { return !!rm[x.id]; });
+    if (!ed.sample && allRead) { wrap.appendChild(extraBlock(true)); }
 
     var shown = 0;
     TOPICS.forEach(function (tp) {
@@ -611,6 +638,7 @@
 
     wrap.appendChild(h('div', { class: 'cta-row' },
       h('button', { type: 'button', class: 'btn btn-primary', onclick: drawRandom }, t('randomLong'))));
+    if (!ed.sample && !allRead) { wrap.appendChild(extraBlock(false)); }
 
     var prev = (idx.editions || []).slice(1, 3);
     if (prev.length) {
@@ -959,6 +987,7 @@
 
   function viewArticle(id, opts) {
     opts = opts || {};
+    clearExtraIfOpened(id);
     var token = {};
     S.articleToken = token;
     if (!opts.keepView) { mount(h('div', { class: 'skeleton' }, t('loading'))); }
@@ -1307,6 +1336,232 @@
     try { navigator.serviceWorker.controller.postMessage({ type: 'VERSION' }, [ch.port2]); } catch (e) { cb(null); }
   }
 
+  // ------------------------------------------------------------------ 「再来一篇」: one more article on demand
+  // The saved token (it needs Actions: Read and write) starts the daily workflow with action=extra. The page
+  // then follows that run and, once it has deployed, points to the article it added to the latest edition.
+
+  var WORKFLOW_FILE = 'daily.yml';
+  var EXTRA_TOPICS = ['stat', 'econ', 'llm', 'any'];
+  var extraTimer = null;
+
+  function getExtra() { var x = store.getJSON(KEYS.extra, null); return x && typeof x === 'object' && x.ts ? x : null; }
+  function setExtra(x) { if (x) { store.setJSON(KEYS.extra, x); } else { store.del(KEYS.extra); } }
+  function workflowUrl(cfg) { return repoUrl(cfg) + '/actions/workflows/' + WORKFLOW_FILE; }
+  function ghJSON(cfg, url) {
+    return fetch(url, { headers: ghHeaders(cfg.token, 'application/vnd.github+json'), cache: 'no-store' }).then(function (r) {
+      if (!r.ok) { throw ghError(r); }
+      return r.json();
+    });
+  }
+  function dispatchRuns(cfg) {
+    return ghJSON(cfg, workflowUrl(cfg) + '/runs?event=workflow_dispatch&per_page=10').then(function (j) {
+      return j && Object.prototype.toString.call(j.workflow_runs) === '[object Array]' ? j.workflow_runs : [];
+    });
+  }
+  // Articles written by the run this page started (the pipeline stamps extra.run with the run id).
+  function extraArticles(x) {
+    if (!x || !x.run || !S.index) { return []; }
+    return (S.index.catalog || []).filter(function (c) { return c.extra && String(c.extra.run) === String(x.run); });
+  }
+  function extraTopicLabel(tp) {
+    if (tp === 'any' || !TOPIC_NAMES[tp]) { return ''; }
+    var n = topicName(tp, 0);
+    if (S.lang === 'en') { return n + ' '; }
+    return /^[\x20-\x7e]+$/.test(n) ? ' ' + n + ' ' : n;
+  }
+
+  function extraBlock(top) {
+    var x = getExtra();
+    if (x && x.state !== 'running' && Date.now() - (Date.parse(x.ts) || 0) > 36 * 3600000) { setExtra(null); x = null; }
+    var box = h('section', { class: 'extra-block list-block' + (top ? ' is-top' : ''), 'aria-live': 'polite' },
+      h('h2', { class: 'list-head' }, h('span', null, t(top ? 'extraTitleAllRead' : 'extraTitle'))));
+    if (x && x.state === 'running') {
+      var mins = Math.max(0, Math.floor((Date.now() - (Date.parse(x.ts) || Date.now())) / 60000));
+      box.appendChild(h('p', { class: 'extra-status' },
+        h('span', { class: 'extra-spin', 'aria-hidden': 'true' }),
+        t(x.queued ? 'extraQueued' : 'extraRunning', { topic: extraTopicLabel(x.topic), m: mins }),
+        x.url ? [' · ', h('a', { href: x.url, target: '_blank', rel: 'noopener' }, t('extraProgress'))] : null));
+      return box;    // one at a time: no buttons while it is on its way
+    }
+    if (x && x.state === 'done') {
+      var got = extraArticles(x), rm = readMap();
+      if (got.length) {
+        box.appendChild(h('p', { class: 'extra-status' }, t('extraReady')));
+        got.forEach(function (c) {
+          var r = row(c, rm);
+          r.addEventListener('click', function () { setExtra(null); });
+          box.appendChild(r);
+        });
+      } else {
+        box.appendChild(h('p', { class: 'extra-status' }, h('span', { class: 'extra-spin', 'aria-hidden': 'true' }), t('extraLoading')));
+      }
+    } else if (x && x.state === 'failed') {
+      var why = { cancelled: 'extraWhyCancelled', timeout: 'extraWhyTimeout', norun: 'extraWhyNoRun' }[x.why];
+      box.appendChild(h('p', { class: 'extra-status is-error' }, t('extraFailed') + (why ? t(why) : ''),
+        x.url ? [' · ', h('a', { href: x.url, target: '_blank', rel: 'noopener' }, t('extraLog'))] : null));
+    } else {
+      box.appendChild(h('p', { class: 'extra-help' }, t('extraHelp')));
+    }
+    box.appendChild(h('div', { class: 'extra-chips', role: 'group', 'aria-label': t('extraTitle') },
+      EXTRA_TOPICS.map(function (tp) {
+        return h('button', {
+          type: 'button', class: 'chip', 'data-extra': tp, disabled: S.extraBusy ? true : null,
+          onclick: function () { requestExtra(tp); }
+        }, tp === 'any' ? t('extraAny') : topicName(tp, 0));
+      })));
+    return box;
+  }
+  function renderExtraBlocks() {
+    $all('.extra-block').forEach(function (old) {
+      if (old.parentNode) { old.parentNode.replaceChild(extraBlock(/(^|\s)is-top(\s|$)/.test(old.className)), old); }
+    });
+  }
+
+  function extraErrorMessage(e) {
+    if (e && e.code === 'rate') { return t('errRate'); }
+    if (e && e.status === 401) { return t('err401'); }
+    if (e && e.status === 403) { return t('extraNoActions'); }
+    if (e && (e.status === 404 || e.status === 422)) { return t('extraNoWorkflow'); }
+    return syncErrorMessage(e);
+  }
+
+  function requestExtra(topic) {
+    var cur = getExtra();
+    if (S.extraBusy || (cur && cur.state === 'running')) { return; }
+    var cfg = ghConfig();
+    if (!cfg.owner || !cfg.repo || !cfg.token) { toast(t('extraNeedToken'), { ms: 6000 }); openSettings(); return; }
+    if (navigator.onLine === false) { toast(t('extraOffline'), { ms: 5000 }); return; }
+    S.extraBusy = true;
+    renderExtraBlocks();
+    toast(t('extraStarting'), { ms: 30000 });
+    var since = 0;
+    // Remember the newest run first: the one this request starts is the next id after it (no clock needed).
+    dispatchRuns(cfg).then(function (runs) {
+      runs.forEach(function (r) { if (r && r.id > since) { since = r.id; } });
+      return fetch(workflowUrl(cfg) + '/dispatches', {
+        method: 'POST', headers: ghHeaders(cfg.token, 'application/vnd.github+json', true), cache: 'no-store',
+        body: JSON.stringify({ ref: cfg.branch, inputs: { action: 'extra', topic: topic } })
+      });
+    }).then(function (r) {
+      if (!r.ok) { throw ghError(r); }
+      setExtra({ ts: nowISO(), topic: topic, since: since, run: null, url: null, state: 'running' });
+      toast(t('extraStarted'), { ms: 6000 });
+      scheduleExtraPoll(6000);
+    }).catch(function (e) {
+      var perm = e && (e.status === 401 || e.status === 403) && e.code !== 'rate';
+      toast(extraErrorMessage(e), { ms: 12000, action: perm ? t('settings') : null, onAction: openSettings });
+    }).then(function () {
+      S.extraBusy = false;
+      renderExtraBlocks();
+    });
+  }
+
+  function scheduleExtraPoll(ms) { clearTimeout(extraTimer); extraTimer = setTimeout(pollExtra, ms); }
+
+  function pollExtra() {
+    clearTimeout(extraTimer);
+    var x = getExtra();
+    if (!x) { return; }
+    if (x.state === 'done') { if (!extraArticles(x).length) { refreshForExtra(); } return; }
+    if (x.state !== 'running' || document.visibilityState === 'hidden') { return; }   // resumes when visible
+    var cfg = ghConfig();
+    if (!cfg.owner || !cfg.repo || !cfg.token) { return; }
+    if (navigator.onLine === false) { scheduleExtraPoll(30000); return; }
+    var age = Date.now() - (Date.parse(x.ts) || Date.now());
+    var find = x.run
+      ? ghJSON(cfg, repoUrl(cfg) + '/actions/runs/' + encodeURIComponent(x.run))
+      : dispatchRuns(cfg).then(function (runs) {
+        var mine = runs.filter(function (r) { return r && r.id > (x.since || 0); });
+        mine.sort(function (a, b) { return a.id - b.id; });
+        return mine[0] || null;
+      });
+    find.then(function (run) {
+      var cur = getExtra();
+      if (!cur || cur.ts !== x.ts || cur.state !== 'running') { return; }
+      if (!run) {
+        if (age > 5 * 60000) { cur.state = 'failed'; cur.why = 'norun'; setExtra(cur); renderExtraBlocks(); return; }
+        scheduleExtraPoll(8000);
+        return;
+      }
+      cur.run = run.id;
+      cur.url = safeUrl(run.html_url);
+      cur.queued = /^(queued|waiting|pending|requested)$/.test(run.status || '');
+      if (run.status === 'completed') {
+        if (run.conclusion === 'success') { cur.state = 'done'; cur.tries = 0; }
+        else { cur.state = 'failed'; cur.why = run.conclusion || 'failure'; }
+        setExtra(cur);
+        renderExtraBlocks();
+        if (cur.state === 'done') { refreshForExtra(); }
+        return;
+      }
+      if (age > 90 * 60000) { cur.state = 'failed'; cur.why = 'timeout'; }
+      setExtra(cur);
+      renderExtraBlocks();
+      if (cur.state === 'running') { scheduleExtraPoll(20000); }
+    }).catch(function (e) {
+      scheduleExtraPoll(e && e.code === 'rate' ? 120000 : 30000);
+    });
+  }
+
+  // The run has deployed: read articles.json past the HTTP cache. Under the service worker the first answer
+  // can still be the cached copy; the revalidated one then arrives as DATA_UPDATED (see onDataUpdated).
+  function refreshForExtra() {
+    fetch('data/articles.json', { credentials: 'same-origin', cache: 'no-cache' }).then(function (r) {
+      if (!r.ok) { throw new Error('HTTP ' + r.status); }
+      return r.json();
+    }).then(function (idx) {
+      if (idx && idx.catalog && idx.editions && (!S.index || idx.updated_at !== S.index.updated_at)) {
+        setIndex(idx);
+        updateColophon();
+        var rn = S.route && S.route.name;
+        if (rn === 'home' || rn === 'archive' || rn === 'favorites') { renderRoute({ keepScroll: true, restore: false }); }
+        idle(warmShards);
+      }
+    }).catch(function () { /* retried below */ }).then(function () {
+      var cur = getExtra();
+      if (!cur || cur.state !== 'done') { return; }
+      if (extraArticles(cur).length) { announceExtra(); return; }
+      cur.tries = (cur.tries || 0) + 1;
+      setExtra(cur);
+      if (cur.tries < 12) { scheduleExtraPoll(15000); }     // Pages can take a minute to serve the new files
+    });
+  }
+
+  function announceExtra() {
+    var x = getExtra();
+    if (!x || x.state !== 'done' || x.announced) { return; }
+    var got = extraArticles(x);
+    if (!got.length) { return; }
+    x.announced = true;
+    setExtra(x);
+    renderExtraBlocks();
+    var last = got[got.length - 1];
+    toast(t('extraReadyToast', { title: titleOf(last) }), {
+      action: t('extraOpen'), ms: 12000, onAction: function () { setExtra(null); location.hash = articleHref(last.id); }
+    });
+  }
+
+  function resumeExtra() {
+    var x = getExtra();
+    if (!x) { return; }
+    if (x.state === 'running' || (x.state === 'done' && !extraArticles(x).length)) { scheduleExtraPoll(1500); }
+    else { announceExtra(); }
+  }
+
+  // Opening the new article from anywhere ends the 「再来一篇」 notice.
+  function clearExtraIfOpened(id) {
+    var x = getExtra();
+    if (x && x.state === 'done' && extraArticles(x).some(function (c) { return c.id === id; })) { setExtra(null); }
+  }
+
+  function tokenNewUrl(owner) {
+    var q = ['name=' + encodeURIComponent('Between Stations reader'),
+      'description=' + encodeURIComponent('Sync feedback and favorites; start one more article'),
+      'expires_in=366', 'contents=write', 'actions=write'];
+    if (owner) { q.push('target_name=' + encodeURIComponent(owner)); }
+    return 'https://github.com/settings/personal-access-tokens/new?' + q.join('&');
+  }
+
   function openSettings() {
     closeModal();
     S.modalReturn = document.activeElement;
@@ -1378,6 +1633,7 @@
         h('label', { class: 'field' }, h('span', { class: 'field-label' }, t('token')),
           h('span', { class: 'token-row' }, token, showBtn, clearBtn)),
         h('p', { class: 'set-help' }, t('tokenHelp')),
+        h('p', { class: 'set-help' }, h('a', { href: tokenNewUrl(cfg.owner), target: '_blank', rel: 'noopener' }, t('tokenCreate'))),
         status,
         h('div', { class: 'set-actions' },
           h('button', { type: 'button', class: 'btn btn-primary', onclick: save }, t('save')),
@@ -1483,6 +1739,7 @@
       } else {
         toast(t('newArticles'), { action: t('show'), onAction: function () { location.hash = '#/'; }, ms: 8000 });
       }
+      announceExtra();
       idle(warmShards);
     }).catch(function () { /* keep showing what we have */ });
   }
@@ -1511,6 +1768,9 @@
       if (document.visibilityState === 'visible' && S.swReg && navigator.onLine !== false) {
         try { S.swReg.update(); } catch (e) { /* ignore */ }
       }
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') { var x = getExtra(); if (x && x.state === 'running') { scheduleExtraPoll(800); } }
     });
   }
 
@@ -1548,6 +1808,7 @@
       queueOldFavorites();
       updateColophon();
       renderRoute({ restore: true });
+      resumeExtra();
       idle(warmShards);
     }).catch(function (err) {
       showLoadError(err, boot);
@@ -1574,6 +1835,7 @@
   window.BetweenStations = {
     state: function () { return { lang: S.lang, depth: S.depth, theme: S.theme, filter: S.filter, route: S.route, queue: getQueue().length, favQueue: getFavQueue().length }; },
     sync: syncNow,
-    random: drawRandom
+    random: drawRandom,
+    pollExtra: pollExtra
   };
 })();

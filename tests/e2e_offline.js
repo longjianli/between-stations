@@ -112,6 +112,7 @@ async function phaseA(browser, base) {
   const meta = await textOf(page, '.toc-item .toc-meta');
   check(/统计/.test(meta) && /JRSS-B/.test(meta), 'card meta has topic + venue: ' + meta.replace(/\s+/g, ' '));
   check(await page.locator('.toc-item .mode').count() === 7, 'every card shows its selection mode');
+  check(await page.locator('.extra-block').count() === 0, 'no 「再来一篇」 on the sample edition');
 
   // service worker: controller, shell + data caches
   await page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 15000 });
@@ -603,6 +604,136 @@ async function phaseE(browser, base) {
   await ctx.close();
 }
 
+// F. 「再来一篇」: dispatch the workflow, follow the run, show the article it added (GitHub API mocked)
+async function phaseF(browser, base) {
+  console.log('\nF. 再来一篇 (mocked GitHub Actions API)');
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  const errors = [];
+  watchConsole(page, errors);
+
+  // the sample edition presented as a real one; after the run, one more llm article
+  const idx0 = JSON.parse(JSON.stringify(FIXTURE.index));
+  idx0.editions.forEach((e) => { e.sample = false; });
+  idx0.catalog.forEach((c) => { delete c.sample; });
+  idx0.articles.forEach((a) => { delete a.sample; });
+  const base0 = idx0.articles.find((a) => a.topic === 'llm');
+  const extra = JSON.parse(JSON.stringify(base0));
+  extra.id = base0.id + '-extra';
+  extra.zh.title = '加更测试文章';
+  extra.en.title = 'Extra test article';
+  extra.extra = { at: '2026-12-04T20:00:00Z', run: '9002' };
+  const idx1 = JSON.parse(JSON.stringify(idx0));
+  idx1.updated_at = '2026-12-04T20:05:00Z';
+  idx1.editions[0].ids.push(extra.id);
+  idx1.articles.push(extra);
+  idx1.catalog.push(Object.assign({}, idx0.catalog.find((c) => c.id === base0.id),
+    { id: extra.id, title_zh: extra.zh.title, title_en: extra.en.title, extra: extra.extra }));
+  let served = idx0;
+  await ctx.route(/\/data\/articles\.json(\?.*)?$/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(served) }));
+
+  const runs = [{ id: 9001, status: 'completed', conclusion: 'success', event: 'workflow_dispatch', html_url: 'https://github.com/me/reader/actions/runs/9001' }];
+  let runsStatus = 200, dispatches = [];
+  const calls = [];
+  await ctx.route('https://api.github.com/**', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    calls.push(req.method() + ' ' + url.pathname + url.search + ' auth=' + (req.headers()['authorization'] || ''));
+    const hdr = { 'access-control-allow-origin': '*' };
+    const json = (status, obj) => route.fulfill({ status, contentType: 'application/json', headers: hdr, body: JSON.stringify(obj) });
+    if (req.method() === 'GET' && url.pathname === '/repos/me/reader/actions/workflows/daily.yml/runs') {
+      if (runsStatus !== 200) return json(runsStatus, { message: 'Resource not accessible by personal access token' });
+      return json(200, { total_count: runs.length, workflow_runs: runs.slice().reverse() });
+    }
+    if (req.method() === 'POST' && url.pathname === '/repos/me/reader/actions/workflows/daily.yml/dispatches') {
+      dispatches.push(JSON.parse(req.postData()));
+      return route.fulfill({ status: 204, headers: hdr, body: '' });
+    }
+    const m = /^\/repos\/me\/reader\/actions\/runs\/(\d+)$/.exec(url.pathname);
+    if (req.method() === 'GET' && m) {
+      const run = runs.find((r) => String(r.id) === m[1]);
+      return run ? json(200, run) : json(404, { message: 'Not Found' });
+    }
+    return json(404, { message: 'unexpected ' + req.method() + ' ' + url.pathname });
+  });
+  const toastHas = (re) => page.waitForFunction((src) => new RegExp(src).test(document.getElementById('toast').textContent), re.source, { timeout: 8000 });
+
+  await page.goto(base);
+  await page.waitForSelector('.toc-item');
+  await page.evaluate(() => localStorage.setItem('bs.gh', JSON.stringify({ owner: 'me', repo: 'reader', branch: 'main', path: 'feedback.json', token: 'github_pat_TESTTOKEN' })));
+  const chips = await page.$$eval('.extra-block .extra-chips .chip', (els) => els.map((e) => e.getAttribute('data-extra') + ':' + e.textContent));
+  check(JSON.stringify(chips) === '["stat:统计","econ:经济","llm:AI","any:随便"]' && await page.locator('.extra-block.is-top').count() === 0,
+    'home ends with 「读完了？再来一篇」 and four topic buttons: ' + chips.join(' '));
+
+  // a token without the Actions permission: explained, nothing dispatched
+  runsStatus = 403;
+  await page.click('.extra-block .chip[data-extra="llm"]');
+  await toastHas(/Actions 设为 Read and write/);
+  check(dispatches.length === 0 && await page.evaluate(() => localStorage.getItem('bs.extra')) === null,
+    'no Actions permission (403): the toast says how to add it, nothing is started');
+
+  // dispatch → follow the run → the new article appears
+  runsStatus = 200;
+  await page.click('.extra-block .chip[data-extra="llm"]');
+  await toastHas(/已开始生成/);
+  check(dispatches.length === 1 && JSON.stringify(dispatches[0]) === '{"ref":"main","inputs":{"action":"extra","topic":"llm"}}',
+    'dispatches daily.yml on main with action=extra, topic=llm');
+  check(calls.every((c) => /auth=Bearer github_pat_TESTTOKEN$/.test(c)), 'every Actions API call carries the Bearer token');
+  const st1 = await page.evaluate(() => JSON.parse(localStorage.getItem('bs.extra')));
+  check(st1 && st1.state === 'running' && st1.since === 9001 && st1.topic === 'llm', 'request remembered (running, newest earlier run 9001)');
+  check(/正在生成一篇 AI 文章/.test(await textOf(page, '.extra-block .extra-status')) && await page.locator('.extra-block .chip').count() === 0,
+    'block shows 「正在生成一篇 AI 文章」 and hides the buttons');
+
+  runs.push({ id: 9002, status: 'in_progress', conclusion: null, event: 'workflow_dispatch', html_url: 'https://github.com/me/reader/actions/runs/9002' });
+  await page.evaluate(() => window.BetweenStations.pollExtra());
+  await page.waitForSelector('.extra-block a[href="https://github.com/me/reader/actions/runs/9002"]');
+  check((await page.evaluate(() => JSON.parse(localStorage.getItem('bs.extra')).run)) === 9002, 'finds its run (the first id after 9001) and links 查看进度');
+
+  Object.assign(runs[1], { status: 'completed', conclusion: 'success' });
+  served = idx1;
+  await page.evaluate(() => window.BetweenStations.pollExtra());
+  await toastHas(/新的一篇到了：加更测试文章/);
+  await page.waitForSelector('.extra-block .row[data-id="' + extra.id + '"]');
+  check(await page.locator('.toc-item').count() === 8, 'after the run: today\'s edition has 8 cards');
+  check((await textOf(page, '.toc-item[data-id="' + extra.id + '"] .tag-extra')) === '加更', 'the new card is tagged 加更');
+  await page.click('#toast .toast-action');
+  await page.waitForSelector('.reader-title');
+  check((await textOf(page, '.reader-title')) === '加更测试文章' && await page.evaluate(() => localStorage.getItem('bs.extra')) === null,
+    '「去看看」 opens the new article and clears the notice');
+  await page.goto(base + '#/');
+  await page.waitForSelector('.extra-block .chip');
+  check(/现挑现写/.test(await textOf(page, '.extra-block .extra-help')), 'back home: the block is ready for another one');
+
+  // a failed run: reason + run log link, buttons back
+  await page.click('.extra-block .chip[data-extra="any"]');
+  await toastHas(/已开始生成/);
+  check(dispatches.length === 2 && dispatches[1].inputs.topic === 'any', 'second request: topic any');
+  runs.push({ id: 9003, status: 'completed', conclusion: 'failure', event: 'workflow_dispatch', html_url: 'https://github.com/me/reader/actions/runs/9003' });
+  await page.evaluate(() => window.BetweenStations.pollExtra());
+  await page.waitForSelector('.extra-block .extra-status.is-error');
+  check(/这次没生成成功/.test(await textOf(page, '.extra-block .extra-status')) &&
+    await page.locator('.extra-block a[href="https://github.com/me/reader/actions/runs/9003"]').count() === 1 &&
+    await page.locator('.extra-block .chip').count() === 4, 'a failed run: says so, links the run log, offers the buttons again');
+
+  // everything read: the block moves to the top of 今日精选
+  await page.evaluate((ids) => { const m = {}; ids.forEach((id) => { m[id] = Date.now(); }); localStorage.setItem('bs.read', JSON.stringify(m)); }, idx1.editions[0].ids);
+  await page.reload();
+  await page.waitForSelector('.extra-block.is-top');
+  check(/今天的都读完了/.test(await textOf(page, '.extra-block.is-top .list-head')), 'all read: 「今天的都读完了，再来一篇？」 sits at the top');
+
+  // settings: token link with the two permissions preselected
+  await page.click('.masthead [data-action="settings"]');
+  await page.waitForSelector('.modal-card');
+  const href = await page.getAttribute('.modal-card a[href^="https://github.com/settings/personal-access-tokens/new"]', 'href');
+  check(/contents=write/.test(href) && /actions=write/.test(href) && /target_name=me/.test(href), 'settings links a new-token page with Contents + Actions write preselected');
+  await page.click('.modal-close');
+
+  check(errors.join('\n').indexOf('TESTTOKEN') === -1, 'token never printed to the console');
+  const appErrors = errors.filter((e) => !/Failed to load resource: the server responded with a status of (403|404)/.test(e));
+  check(appErrors.length === 0, 'no app errors' + (appErrors.length ? ': ' + appErrors.join(' | ') : ''));
+  await ctx.close();
+}
+
 (async () => {
   const server = await startServer();
   console.log('serving ' + server.base);
@@ -612,6 +743,7 @@ async function phaseE(browser, base) {
     await phaseC(browser, server.base);
     await phaseD(browser);
     await phaseE(browser, server.base);
+    await phaseF(browser, server.base);
     if (WANT_SHOTS) { await screenshots(browser, server.base); }
     await phaseB(a, server);
   } catch (e) {

@@ -1,6 +1,6 @@
 # 两站之间 · Between Stations
 
-给地铁通勤准备的离线优先个人阅读站。每天美东时间 05:00，GitHub Actions 从统计、经济、AI 三个方向的顶刊、预印本、学者博客和业界研究博客里挑 12 篇（stat 4 / econ 4 / llm 4），每篇写成中英双语 × 科普版 / 进阶版四个版本，发布到 GitHub Pages。手机「添加到主屏幕」后，整个文章库连同公式字体都缓存在本机，没信号也能读。旧文章不会删除：首页底部「全部往期」按日期列出每一期，右上角 ★ 是收藏夹。
+给地铁通勤准备的离线优先个人阅读站。每天美东时间 05:00，GitHub Actions 从统计、经济、AI 三个方向的顶刊、预印本、学者博客和业界研究博客里挑 12 篇（stat 4 / econ 4 / llm 4），每篇写成中英双语 × 科普版 / 进阶版四个版本，发布到 GitHub Pages。手机「添加到主屏幕」后，整个文章库连同公式字体都缓存在本机，没信号也能读。旧文章不会删除：首页底部「全部往期」按日期列出每一期，右上角 ★ 是收藏夹。读完了而第二天的还没到，可以在首页点「再来一篇」，大约 10 分钟后多一篇。
 
 <p>
 <img src="docs/screenshots/home-mobile-light.png" width="250" alt="首页（浅色）">
@@ -56,11 +56,12 @@
 
 6. **装到手机**：iPhone 用 Safari 打开网址 → 分享 → 添加到主屏幕；Android 用 Chrome → 菜单 → 安装应用。打开一次后即可完全离线阅读。iOS 可能清除长期未访问、且没有添加到主屏幕的网站的离线数据，所以请务必添加到主屏幕。
 
-手动运行的四个选项：
+手动运行的五个选项：
 
 | action | 作用 |
 |---|---|
 | `publish` | 生成今天这一期（已存在则跳过）并部署 |
+| `extra` | 给最新一期再加 1 篇（`topic` 选 `any` / `stat` / `econ` / `llm`），就是网站上的「再来一篇」 |
 | `regenerate` | 重写今天这一期 |
 | `dry-run` | 完整试跑，不提交也不部署，结果在 Artifacts |
 | `deploy-only` | 不生成，只重新部署网站 |
@@ -69,17 +70,20 @@
 
 1. **生成 token**：GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token。
    - Repository access：**Only select repositories**，只选本仓库。
-   - Repository permissions：**Contents → Read and write**（Metadata 只读会自动带上），其余都不给。
+   - Repository permissions：**Contents → Read and write**（Metadata 只读会自动带上）；想在手机上用「再来一篇」，再加 **Actions → Read and write**。其余都不给。
+   - 网站「设置」里有一个预选好这两项权限的新建链接，仓库仍需自己选。已有的 token 也可以在 GitHub 的 token 页面点 Edit 补上 Actions 权限，token 本身不变。
    - 过期时间自定；到期后在网站设置里换新的即可。
 2. **在手机上填一次**：网站右上角「设置」→ GitHub 同步。所有者和仓库名会按网址自动填好，分支 `main`，文件 `feedback.json`；粘贴 token 后点「测试连接」。
 3. **日常使用**：读完在文章底部点 👍 喜欢 / 👎 不感兴趣，可加标签（如「直觉很棒」「太偏技术」）和一句话。离线时先存在本机队列，有网时点顶部「同步偏好」合并写入 `feedback.json`。
 4. 第二天的流水线发现新反馈后，先把它提炼成不超过 200 字的 `taste_profile.md`，再用于 60% 的「偏好精选」名额。
-5. **收藏也一起同步**：卡片右上角的 ☆、文章顶部和底部的「☆ 收藏」都能收藏，右上角 ★ 进入「我的收藏」。收藏的增减会随「同步偏好」写进 `feedback.json` 的 `favorites` 字段（按时间以最后一次操作为准）；换手机或清了浏览器数据后，填好 token 点一次「同步偏好」就能恢复。
+5. **再来一篇**：首页今日精选下面（全部读完时在最上面）有「读完了？再来一篇」，选 统计 / 经济 / AI / 随便。网站用这个 token 启动一次工作流（action `extra`），从当天的候选池里现挑现写一篇，加进最新一期，大约 10 分钟；页面会显示进度，写好后提示「新的一篇到了」，卡片上标「加更」。一次只能排一篇；第二天 05:00 的新一期不受影响。
+6. **收藏也一起同步**：卡片右上角的 ☆、文章顶部和底部的「☆ 收藏」都能收藏，右上角 ★ 进入「我的收藏」。收藏的增减会随「同步偏好」写进 `feedback.json` 的 `favorites` 字段（按时间以最后一次操作为准）；换手机或清了浏览器数据后，填好 token 点一次「同步偏好」就能恢复。
 
 token 的边界：
 
 - token 只存在这台手机的 localStorage 里，只发往 `api.github.com`，不进代码也不进仓库。随时可以在 GitHub 的 token 页面撤销。
 - Fine-grained token 最细只能做到「一个仓库 + Contents 读写」，**无法限定到单个文件**；网站代码只读写 `feedback.json` 这一个文件。
+- Actions 读写权限让这个 token 能启动、取消、重跑本仓库的工作流，但不能修改工作流文件（那需要单独的 Workflows 权限）。网站只用它启动 `extra` 并查看那次运行的状态。
 - **私有反馈仓库（可选）**：如果不想公开反馈，或不想让手机上的 token 能写网站仓库，可以另建一个私有仓库（如 `bs-feedback`），让 token 只授权这个仓库，并在网站设置里把仓库名改成它。然后在本仓库 Settings → Secrets and variables → Actions：
   - Variables 加 `FEEDBACK_REPO`，值为 `<用户名>/bs-feedback`；
   - Secrets 加 `FEEDBACK_TOKEN`，可以是另一个只对该私有仓库有 Contents 只读权限的 token。
@@ -176,6 +180,7 @@ python -m pipeline.run_daily --mock
 |---|---|
 | `python scripts/check_sources.py --pools` | 信源健康检查和候选池预览 |
 | `BS_LLM=claude-code python -m pipeline.run_daily --dry-run` | 用本机已登录的 Claude Code 真实生成，但不写入网站 |
+| `python -m pipeline.run_daily --extra 1 --topic llm` | 给最新一期加 1 篇（「再来一篇」；`--mock --dry-run` 可先试跑） |
 | `python -m http.server -d site 8000` | 本地预览 `http://localhost:8000` |
 | `node tests/md.test.js` | Markdown 与公式渲染单元测试 |
 | `node tests/e2e_offline.js` | Playwright 离线端到端测试（需要 playwright 和 Chromium） |

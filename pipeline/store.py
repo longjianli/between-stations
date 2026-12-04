@@ -85,6 +85,8 @@ def catalog_entry(a: dict) -> dict:
     }
     if a.get("sample"):
         entry["sample"] = True
+    if a.get("extra"):
+        entry["extra"] = a["extra"]
     return entry
 
 
@@ -145,6 +147,26 @@ def publish_edition(date: str, new_articles: list[dict], *, replace_date: bool =
     new_ids = {a["id"] for a in new_articles}
     corpus = [a for a in corpus if a["id"] not in new_ids] + list(new_articles)
     return save_corpus(corpus)
+
+
+def publish_extra(date: str, new_articles: list[dict]) -> dict:
+    """Append articles to an existing edition (the reader's 「再来一篇」); nothing is replaced."""
+    corpus = load_corpus()
+    have = {a["id"] for a in corpus}
+    added = [a for a in new_articles if a["id"] not in have]
+    for a in added:
+        a["date"] = date
+    log.info("adding %d extra article(s) to the %s edition", len(added), date)
+    return save_corpus(corpus + added)
+
+
+def latest_real_date() -> str | None:
+    """Date of the newest published (non-sample) edition."""
+    index = read_json(ARTICLES_JSON, {}) or {}
+    for e in index.get("editions", []):
+        if not e.get("sample"):
+            return e["date"]
+    return None
 
 
 def edition_exists(date: str, include_samples: bool = False) -> bool:

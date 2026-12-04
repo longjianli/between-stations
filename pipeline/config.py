@@ -16,6 +16,7 @@ DAILY_QUOTA = {"stat": 4, "econ": 4, "llm": 4}          # 12 articles per day
 EXPLOIT_PROB = 0.6                                       # 60/40 epsilon-greedy: P(exploit)=0.6, P(explore)=0.4
 POOL_SIZE = {"stat": 24, "econ": 24, "llm": 28}           # "24 选 4" / "24 选 4" / "28 选 4"
 POOL_MIN = {"stat": 6, "econ": 6, "llm": 10}               # below this the topic still runs, with a warning
+EXTRA_MAX = 3                                            # 「再来一篇」: at most this many per run
 OPENALEX_SAMPLE = 15                                     # sample=15&seed=<today's random number>
 TOPICS = ("stat", "econ", "llm")
 
