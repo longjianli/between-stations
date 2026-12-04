@@ -106,8 +106,23 @@
         "t:9c360bb14f9fc169",
         "url:arxiv.org/abs/2612.04113"
       ]
+    },
+    {
+      "id": "20261204-stat-b24ab4",
+      "date": "2026-12-04",
+      "topic": "stat",
+      "title": "Risk reversal for least squares estimators under nested convex constraints",
+      "source_url": "https://doi.org/10.1214/26-aos2682",
+      "keys": [
+        "arxiv:2601.16041",
+        "doi:10.1214/26-aos2682",
+        "doi:10.48550/arxiv.2601.16041",
+        "oa:W7125493973",
+        "t:27ce71af2c6b1f62",
+        "url:doi.org/10.1214/26-aos2682"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-04T12:07:04Z"
+  "updated_at": "2026-12-04T12:24:11Z"
 }
