@@ -122,7 +122,7 @@ USER_AGENT_FEEDS = "Mozilla/5.0 (compatible; BetweenStationsReader/1.0; personal
 USER_AGENT_API = "BetweenStations/1.0 (personal reading pipeline" + (f"; mailto:{CONTACT_EMAIL}" if CONTACT_EMAIL else "") + ")"
 HTTP_TIMEOUT = 30                    # per connect/read; HTTP_MAX_SECONDS caps a whole download
 HTTP_MAX_SECONDS = 120
-HTTP_MAX_RETRY_AFTER = 30            # a server's Retry-After is honoured up to this many seconds per retry
+HTTP_MAX_RETRY_AFTER = 30            # 429: wait a Retry-After up to this; a longer one skips that host for the run
 PDF_MAX_SECONDS = 60                 # text extraction from one PDF
 HOST_MIN_INTERVAL = {"export.arxiv.org": 3.2, "arxiv.org": 1.0, "api.openalex.org": 0.12, "api.crossref.org": 0.25}
 

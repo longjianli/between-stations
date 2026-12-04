@@ -21,17 +21,10 @@ class FetchError(Exception):
     pass
 
 
-class _Retry(Retry):
-    """urllib3 sleeps for whatever Retry-After a server sends (an hour, if it says so): cap it."""
-
-    def get_retry_after(self, response):
-        after = super().get_retry_after(response)
-        return None if after is None else min(after, config.HTTP_MAX_RETRY_AFTER)
-
-
 _session: requests.Session | None = None
 _lock = threading.Lock()
 _last_hit: dict[str, float] = {}
+_blocked: dict[str, float] = {}      # host -> when its "come back later" (429 + long Retry-After) runs out
 MAX_BYTES = 12 * 1024 * 1024
 
 
@@ -39,9 +32,11 @@ def session() -> requests.Session:
     global _session
     if _session is None:
         s = requests.Session()
-        retry = _Retry(total=3, connect=3, read=2, status=3, backoff_factor=1.5,
-                      status_forcelist=(429, 500, 502, 503, 504), allowed_methods=("GET", "HEAD"),
-                      respect_retry_after_header=True, raise_on_status=False)
+        # 429 is handled in get(), not here: urllib3 would sleep for whatever Retry-After a server sends, and a
+        # rate-limited API can say "come back in 8 hours" (that once held a run for an hour and a half).
+        retry = Retry(total=3, connect=3, read=2, status=3, backoff_factor=1.5,
+                      status_forcelist=(500, 502, 503, 504), allowed_methods=("GET", "HEAD"),
+                      respect_retry_after_header=False, raise_on_status=False)
         adapter = HTTPAdapter(max_retries=retry, pool_connections=16, pool_maxsize=16)
         s.mount("https://", adapter)
         s.mount("http://", adapter)
@@ -59,14 +54,49 @@ def _throttle(url: str) -> None:
         _last_hit[host] = time.monotonic()
 
 
+def _retry_after(r: requests.Response) -> float | None:
+    value = r.headers.get("Retry-After")
+    try:
+        return max(0.0, Retry().parse_retry_after(value)) if value else None
+    except Exception:
+        return None
+
+
 def get(url: str, *, params: dict | None = None, headers: dict | None = None, api: bool = False,
         timeout: float | None = None, accept: str | None = None, max_bytes: int = MAX_BYTES) -> requests.Response:
+    """GET with size and time caps. On 429 it waits a short Retry-After and tries again; a host that asks
+    for a longer pause is skipped for the rest of the run (its sources fail fast, the others go on)."""
     h = {"User-Agent": config.USER_AGENT_API if api else config.USER_AGENT_FEEDS,
          "Accept": accept or ("application/json" if api else
                               "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/html;q=0.8, */*;q=0.5"),
          "Accept-Language": "en-US,en;q=0.8"}
     if headers:
         h.update(headers)
+    host = (urlsplit(url).hostname or "").lower()
+    for attempt in range(3):
+        later = _blocked.get(host, 0.0) - time.monotonic()
+        if later > 0:
+            raise FetchError(f"rate-limited: {host} asked us to come back in {later / 60:.0f} min; skipped this run")
+        r = _fetch(url, params, h, timeout, max_bytes)
+        if r.status_code != 429:
+            break
+        wait = _retry_after(r)
+        if wait is not None and wait > config.HTTP_MAX_RETRY_AFTER:
+            _blocked[host] = time.monotonic() + wait
+            log.warning("%s is rate-limiting us (Retry-After %.0f min): skipping it for the rest of this run",
+                        host, wait / 60)
+            raise FetchError(f"rate-limited: {host} asked us to come back in {wait / 60:.0f} min; skipped this run")
+        if attempt == 2:
+            break
+        wait = 5.0 * (attempt + 1) if wait is None else wait
+        log.info("%s: HTTP 429, waiting %.0fs", host, wait)
+        time.sleep(wait)
+    if r.status_code >= 400:
+        raise FetchError(f"HTTP {r.status_code} for {r.url[:160]}")
+    return r
+
+
+def _fetch(url: str, params: dict | None, h: dict, timeout: float | None, max_bytes: int) -> requests.Response:
     _throttle(url)
     started = time.monotonic()
     try:
@@ -88,8 +118,6 @@ def get(url: str, *, params: dict | None = None, headers: dict | None = None, ap
         raise FetchError(f"read error {type(e).__name__}: {str(e)[:200]}") from e
     finally:
         r.close()
-    if r.status_code >= 400:
-        raise FetchError(f"HTTP {r.status_code} for {r.url[:160]}")
     return r
 
 

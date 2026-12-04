@@ -254,15 +254,28 @@ class Downloads(unittest.TestCase):
                     pass
         self.assertLess(time.monotonic() - started, 3)
 
-    def test_retry_after_is_capped(self) -> None:
+    def setUp(self) -> None:
+        http._blocked.clear()
+        self.env = mock.patch.dict(os.environ, {"NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"})
+        self.env.start()
+
+    def tearDown(self) -> None:
+        self.env.stop()
+        http._blocked.clear()
+
+    def serve(self, first: list[tuple[int, dict]]) -> tuple[str, dict]:
+        """A local server: the given (status, headers) answers first, then 200 {"ok": true}."""
         hits = {"n": 0}
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 hits["n"] += 1
-                if hits["n"] == 1:
-                    self.send_response(429)
-                    self.send_header("Retry-After", "3600")     # an hour, if obeyed
+                if hits["n"] <= len(first):
+                    status, headers = first[hits["n"] - 1]
+                    self.send_response(status)
+                    for k, v in headers.items():
+                        self.send_header(k, v)
+                    self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
                 body = b'{"ok": true}'
@@ -277,16 +290,27 @@ class Downloads(unittest.TestCase):
 
         server = HTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        url = f"http://127.0.0.1:{server.server_address[1]}/x"
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_address[1]}/x", hits
+
+    def test_a_short_retry_after_is_waited_out(self) -> None:
+        url, hits = self.serve([(429, {"Retry-After": "1"})])
         started = time.monotonic()
-        try:
-            with mock.patch.object(config, "HTTP_MAX_RETRY_AFTER", 1), \
-                    mock.patch.dict(os.environ, {"NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}):
-                self.assertEqual(http.get_json(url), {"ok": True})
-        finally:
-            server.shutdown()
+        self.assertEqual(http.get_json(url), {"ok": True})
         self.assertEqual(hits["n"], 2)
         self.assertLess(time.monotonic() - started, 10)
+
+    def test_a_long_retry_after_skips_the_host_for_the_run(self) -> None:
+        """An API whose daily quota is used up answers 429 "come back in 8 hours": don't sleep, skip it."""
+        url, hits = self.serve([(429, {"Retry-After": "28800"})])
+        started = time.monotonic()
+        with self.assertRaises(http.FetchError) as caught:
+            http.get_json(url)
+        self.assertIn("rate-limited", str(caught.exception))
+        with self.assertRaises(http.FetchError):
+            http.get_json(url + "?again=1")              # same host: fails at once, no request sent
+        self.assertEqual(hits["n"], 1)
+        self.assertLess(time.monotonic() - started, 5)
 
 
 if __name__ == "__main__":
