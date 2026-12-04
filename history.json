@@ -182,8 +182,35 @@
         "t:4c632a6603cf82cf",
         "url:arxiv.org/abs/2612.02395"
       ]
+    },
+    {
+      "id": "20261204-econ-bac507",
+      "date": "2026-12-04",
+      "topic": "econ",
+      "title": "Juking the Stats: Policing, Misreporting, and Policy Evaluation",
+      "source_url": "https://doi.org/10.1093/restud/rdag130",
+      "keys": [
+        "doi:10.1093/restud/rdag130",
+        "oa:W7240072066",
+        "t:eda2815178a61ab5",
+        "url:doi.org/10.1093/restud/rdag130"
+      ]
+    },
+    {
+      "id": "20261204-llm-363fc9",
+      "date": "2026-12-04",
+      "topic": "llm",
+      "title": "Homeopathic Learning: Diluting poisoned fine-tuning data can strengthen its effect",
+      "source_url": "https://arxiv.org/abs/2611.10110",
+      "keys": [
+        "arxiv:2611.10110",
+        "doi:10.48550/arxiv.2611.10110",
+        "oa:W7225692619",
+        "t:4951bf266de3d81a",
+        "url:arxiv.org/abs/2611.10110"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-04T19:56:39Z"
+  "updated_at": "2026-12-04T20:04:50Z"
 }
