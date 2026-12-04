@@ -168,8 +168,22 @@
         "t:f812fa1e880e5414",
         "url:arxiv.org/abs/2605.13829"
       ]
+    },
+    {
+      "id": "20261204-econ-370724",
+      "date": "2026-12-04",
+      "topic": "econ",
+      "title": "Long-Term Risks of Risk-Based Allocation",
+      "source_url": "https://arxiv.org/abs/2612.02395",
+      "keys": [
+        "arxiv:2612.02395",
+        "doi:10.48550/arxiv.2612.02395",
+        "oa:W7242154039",
+        "t:4c632a6603cf82cf",
+        "url:arxiv.org/abs/2612.02395"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-04T19:03:23Z"
+  "updated_at": "2026-12-04T19:56:39Z"
 }
