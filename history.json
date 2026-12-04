@@ -134,8 +134,23 @@
         "t:eda2815178a61ab5",
         "url:doi.org/10.1093/restud/rdag130"
       ]
+    },
+    {
+      "id": "20261204-stat-9e1760",
+      "date": "2026-12-04",
+      "topic": "stat",
+      "title": "Exact Post-Selection Inference for Sequential Regression Procedures",
+      "source_url": "https://doi.org/10.1080/01621459.2015.1108848",
+      "keys": [
+        "arxiv:1401.3889",
+        "doi:10.1080/01621459.2015.1108848",
+        "doi:10.48550/arxiv.1401.3889",
+        "oa:W2204774351",
+        "t:636f53d3478f5cf0",
+        "url:doi.org/10.1080/01621459.2015.1108848"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-04T12:31:49Z"
+  "updated_at": "2026-12-04T17:33:23Z"
 }
