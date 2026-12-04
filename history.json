@@ -121,8 +121,21 @@
         "t:27ce71af2c6b1f62",
         "url:doi.org/10.1214/26-aos2682"
       ]
+    },
+    {
+      "id": "20261204-econ-315fd4",
+      "date": "2026-12-04",
+      "topic": "econ",
+      "title": "Juking the Stats: Policing, Misreporting, and Policy Evaluation",
+      "source_url": "https://doi.org/10.1093/restud/rdag130",
+      "keys": [
+        "doi:10.1093/restud/rdag130",
+        "oa:W7240072066",
+        "t:eda2815178a61ab5",
+        "url:doi.org/10.1093/restud/rdag130"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-04T12:24:11Z"
+  "updated_at": "2026-12-04T12:31:49Z"
 }
