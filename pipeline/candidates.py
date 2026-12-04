@@ -203,9 +203,10 @@ def scholar_arxiv(batch_size: int = 10) -> list[Candidate]:
 def gather(seed: int, rng: random.Random, report: SourceReport, history_keys: set[str]) -> list[Candidate]:
     cands: list[Candidate] = []
     R = report.run
-    cands += R("openalex: stat classics (Big Four, sample=15)", openalex.sample_classics, config.STAT_JOURNALS, "stat", seed)
-    cands += R("openalex: econ classics (Top-5, sample=15)", openalex.sample_classics, config.ECON_JOURNALS, "econ", seed,
-               min_cites=50)
+    cands += R("openalex: stat classics (Big Four, 3 eras, influential)", openalex.sample_classics, config.STAT_JOURNALS,
+               "stat", seed)
+    cands += R("openalex: econ classics (Top-5, 3 eras, influential)", openalex.sample_classics, config.ECON_JOURNALS,
+               "econ", seed)
     for j in config.STAT_JOURNALS + config.ECON_JOURNALS:
         if j.key == "ams":
             continue  # historical title, no new issues

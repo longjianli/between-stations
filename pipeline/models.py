@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .util import identity_keys, truncate
+from . import config
+from .util import identity_keys, today_et, truncate
 
 BUCKET_LABEL_ZH = {
     "classic": "经典论文（顶刊历史随机抽样）",
@@ -63,6 +64,14 @@ class Candidate:
     def cls(self) -> str:
         """llm balance class: academic research vs industry engineering/research blog."""
         return "industry" if self.bucket in ("industry_blog", "business_blog") else "academic"
+
+    @property
+    def is_classic(self) -> bool:
+        """Published at least CLASSIC_MIN_AGE years ago (a journal classic, a scholar's older landmark)."""
+        year = self.year
+        if not year and self.published and self.published[:4].isdigit():
+            year = int(self.published[:4])
+        return bool(year) and year <= today_et().year - config.CLASSIC_MIN_AGE
 
     @property
     def evidence_chars(self) -> int:

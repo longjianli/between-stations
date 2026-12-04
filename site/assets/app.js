@@ -50,6 +50,7 @@
       favorites: '收藏', allFavorites: '全部收藏 →', noFavorites: '还没有收藏。在文章里点 ☆ 即可收藏。',
       myFavorites: '我的收藏', olderEditions: '显示更早的往期', favSynced: '收藏已同步', favRestored: '已恢复 {n} 篇收藏',
       extraTitle: '读完了？再来一篇', extraTitleAllRead: '今天的都读完了，再来一篇？', extraAny: '随便',
+      extraClassic: '经典', extraClassicIn: '经典',
       extraHelp: '现挑现写一篇，大约 10 分钟后加进今日精选。选个主题：',
       extraStarting: '正在请 GitHub 开始生成…', extraStarted: '已开始生成，大约 10 分钟。先去读别的吧，好了会提示。',
       extraRunning: '正在生成一篇{topic}文章 · 已 {m} 分钟', extraQueued: '排队中，前面还有一次运行 · 已 {m} 分钟',
@@ -104,6 +105,7 @@
       favorites: 'Favorites', allFavorites: 'All favorites →', noFavorites: 'No favorites yet. Tap ☆ on an article to save it.',
       myFavorites: 'My favorites', olderEditions: 'Show older editions', favSynced: 'Favorites synced', favRestored: 'Restored {n} favorites',
       extraTitle: 'Done reading? One more', extraTitleAllRead: "You've read today's edition. One more?", extraAny: 'Any',
+      extraClassic: 'Classic', extraClassicIn: 'classic ',
       extraHelp: 'Picked and written on demand; it joins today\'s edition in about 10 minutes. Pick a topic:',
       extraStarting: 'Asking GitHub to start…', extraStarted: "Started. About 10 minutes; read something else, you'll get a note.",
       extraRunning: 'Writing one more {topic}article · {m} min so far', extraQueued: 'Queued behind another run · {m} min so far',
@@ -1341,7 +1343,7 @@
   // then follows that run and, once it has deployed, points to the article it added to the latest edition.
 
   var WORKFLOW_FILE = 'daily.yml';
-  var EXTRA_TOPICS = ['stat', 'econ', 'llm', 'any'];
+  var EXTRA_TOPICS = ['stat', 'econ', 'llm', 'classic', 'any'];
   var extraTimer = null;
 
   function getExtra() { var x = store.getJSON(KEYS.extra, null); return x && typeof x === 'object' && x.ts ? x : null; }
@@ -1364,6 +1366,7 @@
     return (S.index.catalog || []).filter(function (c) { return c.extra && String(c.extra.run) === String(x.run); });
   }
   function extraTopicLabel(tp) {
+    if (tp === 'classic') { return t('extraClassicIn'); }
     if (tp === 'any' || !TOPIC_NAMES[tp]) { return ''; }
     var n = topicName(tp, 0);
     if (S.lang === 'en') { return n + ' '; }
@@ -1407,7 +1410,7 @@
         return h('button', {
           type: 'button', class: 'chip', 'data-extra': tp, disabled: S.extraBusy ? true : null,
           onclick: function () { requestExtra(tp); }
-        }, tp === 'any' ? t('extraAny') : topicName(tp, 0));
+        }, tp === 'any' ? t('extraAny') : (tp === 'classic' ? t('extraClassic') : topicName(tp, 0)));
       })));
     return box;
   }

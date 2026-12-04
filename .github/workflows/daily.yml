@@ -26,9 +26,9 @@ on:
         options: [publish, extra, regenerate, dry-run, deploy-only]
         default: publish
       topic:
-        description: "extra 的主题：any = 随机；stat / econ / llm"
+        description: "extra 的主题：any = 随机；classic = 统计或经济的经典论文（10 年以上）；stat / econ / llm"
         type: choice
-        options: [any, stat, econ, llm]
+        options: [any, classic, stat, econ, llm]
         default: any
   push:
     branches: [main]

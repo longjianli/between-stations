@@ -50,17 +50,25 @@ def _llm_constraints(pool: list[Candidate], available: list[int], picked: list[P
 
 
 def pick_one(llm, topic: str, pool: list[Candidate], *, exclude: set[int], mode: str, taste_md: str,
-             picked: list[Pick]) -> Pick | None:
+             picked: list[Pick], classic_only: bool = False) -> Pick | None:
     available = [i for i in range(len(pool)) if i not in exclude]
     if not available:
         return None
+    if classic_only:
+        classics = [i for i in available if pool[i].is_classic]
+        classic_only = bool(classics)
+        if classics:
+            available = classics
+        else:
+            log.info("editor: no classic left in the %s pool; this slot is open to all candidates", topic)
     constraint, avoid, picked_desc = "", [], None
     if topic == "llm":
         available, constraint, avoid = _llm_constraints(pool, available, picked)
         picked_desc = "；".join(f"《{p.candidate.title[:60]}》（{CLS_LABEL[p.candidate.cls]}，"
                                f"{config.LLM_SUBTOPIC_LABELS.get(p.subtopic or 'other')}）" for p in picked) or None
     cards = "\n\n".join(pool[i].editor_card(i) for i in available)
-    prompt = prompts.editor_prompt(topic, cards, len(available), mode, taste_md, picked_desc, constraint)
+    prompt = prompts.editor_prompt(topic, cards, len(available), mode, taste_md, picked_desc, constraint,
+                                   classic_slot=classic_only)
     schema = prompts.editor_schema(available, with_subtopic=(topic == "llm"))
     messages = [{"role": "user", "content": prompt}]
     out = llm.json("editor", system=prompts.EDITOR_SYSTEM, messages=messages, schema=schema,
@@ -79,6 +87,7 @@ def pick_one(llm, topic: str, pool: list[Candidate], *, exclude: set[int], mode:
         log.warning("editor returned index %s outside the allowed list; ignoring", idx)
         return None
     c = pool[idx]
-    log.info("editor[%s/%s]: #%d %s — %s", topic, mode, idx, c.title[:80], out.get("reason", "")[:80])
+    log.info("editor[%s/%s%s]: #%d %s (%s) — %s", topic, mode, "/classic" if classic_only else "", idx, c.title[:80],
+             c.year or "?", out.get("reason", "")[:80])
     return Pick(index=idx, candidate=c, mode=mode, reason=out.get("reason", "").strip(),
                 reason_en=out.get("reason_en", "").strip(), subtopic=out.get("subtopic"))

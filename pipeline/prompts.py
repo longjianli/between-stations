@@ -71,10 +71,17 @@ EDITOR_OUTPUT = """候选列表：
 （本站扩展字段：reason_en 为同一句理由的英文版{subtopic_hint}。）"""
 
 
+EDITOR_CLASSIC_SLOT = """本篇是今天的「经典回顾」名额：下面只保留了发表 {age} 年以上、被大量引用的经典论文。
+请选一篇核心思想至今仍有生命力的：最好能讲清它当年要解决什么问题、提出了什么概念或工具、为什么今天还在用。
+上面的通用标准照样适用：只有技术细节、缺乏普遍洞见的不选。"""
+
+
 def editor_prompt(topic: str, cards: str, n: int, mode: str, taste_md: str, llm_picked: str | None,
-                  llm_constraint: str) -> str:
+                  llm_constraint: str, classic_slot: bool = False) -> str:
     label, sources = TOPIC_DESC[topic]
     parts = [EDITOR_INTRO.format(n=n, topic_label=label, topic_sources=sources)]
+    if classic_slot:
+        parts.append(EDITOR_CLASSIC_SLOT.format(age=config.CLASSIC_MIN_AGE))
     if topic == "llm":
         parts.append(EDITOR_LLM_BALANCE.format(total=config.DAILY_QUOTA["llm"], max_per_sub=config.LLM_MAX_PER_SUBTOPIC,
                                                picked=llm_picked or "（尚无）", constraint=llm_constraint).rstrip())

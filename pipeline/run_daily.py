@@ -5,7 +5,8 @@
     python -m pipeline.run_daily --mock               # offline LLM stand-in, implies --dry-run
     python -m pipeline.run_daily --dry-run --out x.json
     python -m pipeline.run_daily --extra 1 --topic llm  # the reader's 「再来一篇」: add one article to the
-                                                      # latest edition (topic any = random)
+                                                      # latest edition (any = random topic, classic = a
+                                                      # stat/econ paper at least CLASSIC_MIN_AGE years old)
 """
 from __future__ import annotations
 
@@ -38,16 +39,23 @@ def research_notes(llm, c, st) -> None:
 
 
 def fill_topic(llm, topic: str, pool, taste_md: str, rng: random.Random, date: str, used_keys: set[str],
-               log_rows: list[dict], quota: int | None = None) -> list[dict]:
+               log_rows: list[dict], quota: int | None = None, classic_min: int | None = None) -> list[dict]:
     quota = config.DAILY_QUOTA[topic] if quota is None else quota
+    classic_min = config.CLASSIC_MIN_PER_DAY.get(topic, 0) if classic_min is None else classic_min
     picks: list[editor.Pick] = []
     articles: list[dict] = []
     exclude: set[int] = set()
     for slot in range(quota):
         mode = editor.draw_mode(rng)                      # independent 60/40 draw for every pick
         for attempt in range(config.MAX_CANDIDATE_ATTEMPTS):
+            # Classic floor: once the remaining slots are only just enough, they go to classics. The last
+            # attempt of a slot is open to every candidate, so a slot is never lost to the rule.
+            need = classic_min - sum(1 for p in picks if p.candidate.is_classic)
+            remaining = quota - len(picks)
+            classic_only = need > 0 and remaining <= need and attempt < config.MAX_CANDIDATE_ATTEMPTS - 1
             try:
-                pick = editor.pick_one(llm, topic, pool, exclude=exclude, mode=mode, taste_md=taste_md, picked=picks)
+                pick = editor.pick_one(llm, topic, pool, exclude=exclude, mode=mode, taste_md=taste_md, picked=picks,
+                                       classic_only=classic_only)
             except LLMError as e:
                 log.warning("editor failed for %s slot %d: %s", topic, slot + 1, e)
                 pick = None
@@ -111,8 +119,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", help="where a dry run writes the generated edition JSON")
     ap.add_argument("--extra", type=int, default=0, metavar="N",
                     help=f"add N (1-{config.EXTRA_MAX}) more articles to the latest published edition")
-    ap.add_argument("--topic", default="any", choices=["any", *config.TOPICS],
-                    help="with --extra: the topic (any = a random one)")
+    ap.add_argument("--topic", default="any", choices=["any", "classic", *config.TOPICS],
+                    help="with --extra: the topic (any = a random one; classic = an older stat/econ classic)")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args(argv)
     setup_logging(args.verbose)
@@ -139,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
     seed = args.seed or (secrets.randbelow(2**31 - 2) + 1)          # today's random number (sample seed)
     rng = random.Random(seed)
     if extra:
-        topics = list(config.TOPICS) if args.topic == "any" else [args.topic]
+        topics = {"any": list(config.TOPICS), "classic": ["stat", "econ"]}.get(args.topic, [args.topic])
         rng.shuffle(topics)                  # "any": a random topic; the others only if it yields nothing
     else:
         topics = [t for t in args.topics.split(",") if t in config.TOPICS]
@@ -174,8 +182,9 @@ def main(argv: list[str] | None = None) -> int:
             log.error("pool %s is empty: skipping topic today", topic)
             continue
         if extra:
-            articles += fill_topic(llm, topic, pools[topic], taste_md, rng, date, used, rows,
-                                   quota=extra - len(articles))
+            want_now = extra - len(articles)
+            articles += fill_topic(llm, topic, pools[topic], taste_md, rng, date, used, rows, quota=want_now,
+                                   classic_min=want_now if args.topic == "classic" else 0)
             if len(articles) >= extra:
                 break
         else:

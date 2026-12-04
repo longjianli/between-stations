@@ -662,8 +662,8 @@ async function phaseF(browser, base) {
   await page.waitForSelector('.toc-item');
   await page.evaluate(() => localStorage.setItem('bs.gh', JSON.stringify({ owner: 'me', repo: 'reader', branch: 'main', path: 'feedback.json', token: 'github_pat_TESTTOKEN' })));
   const chips = await page.$$eval('.extra-block .extra-chips .chip', (els) => els.map((e) => e.getAttribute('data-extra') + ':' + e.textContent));
-  check(JSON.stringify(chips) === '["stat:统计","econ:经济","llm:AI","any:随便"]' && await page.locator('.extra-block.is-top').count() === 0,
-    'home ends with 「读完了？再来一篇」 and four topic buttons: ' + chips.join(' '));
+  check(JSON.stringify(chips) === '["stat:统计","econ:经济","llm:AI","classic:经典","any:随便"]' && await page.locator('.extra-block.is-top').count() === 0,
+    'home ends with 「读完了？再来一篇」 and five buttons (统计 经济 AI 经典 随便): ' + chips.join(' '));
 
   // a token without the Actions permission: explained, nothing dispatched
   runsStatus = 403;
@@ -708,12 +708,13 @@ async function phaseF(browser, base) {
   await page.click('.extra-block .chip[data-extra="any"]');
   await toastHas(/已开始生成/);
   check(dispatches.length === 2 && dispatches[1].inputs.topic === 'any', 'second request: topic any');
+  check(/正在生成一篇文章/.test(await textOf(page, '.extra-block .extra-status')), 'topic any: 「正在生成一篇文章」');
   runs.push({ id: 9003, status: 'completed', conclusion: 'failure', event: 'workflow_dispatch', html_url: 'https://github.com/me/reader/actions/runs/9003' });
   await page.evaluate(() => window.BetweenStations.pollExtra());
   await page.waitForSelector('.extra-block .extra-status.is-error');
   check(/这次没生成成功/.test(await textOf(page, '.extra-block .extra-status')) &&
     await page.locator('.extra-block a[href="https://github.com/me/reader/actions/runs/9003"]').count() === 1 &&
-    await page.locator('.extra-block .chip').count() === 4, 'a failed run: says so, links the run log, offers the buttons again');
+    await page.locator('.extra-block .chip').count() === 5, 'a failed run: says so, links the run log, offers the buttons again');
 
   // everything read: the block moves to the top of 今日精选
   await page.evaluate((ids) => { const m = {}; ids.forEach((id) => { m[id] = Date.now(); }); localStorage.setItem('bs.read', JSON.stringify(m)); }, idx1.editions[0].ids);

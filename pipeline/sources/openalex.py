@@ -128,20 +128,31 @@ def _ids(ids: Iterable[str]) -> str:
 # --------------------------------------------------------------------------- classic random sampling
 
 def sample_classics(journals: list[config.Journal], topic: str, seed: int, *, n: int = config.OPENALEX_SAMPLE,
-                    min_cites: int = 20, since: str = "1950-01-01") -> list[Candidate]:
-    """OpenAlex native random sample: sample=<n>&seed=<today's random number>."""
+                    min_cites: int | None = None) -> list[Candidate]:
+    """OpenAlex native random sample (sample=<k>&seed=<today's random number>), drawn per era so every period
+    gets a share, from influential papers only (cited_by_count > min_cites) at least CLASSIC_MIN_AGE years old."""
     source_ids = [sid for j in journals for sid in j.openalex_ids]
-    flt = (f"primary_location.source.id:{_ids(source_ids)},type:article,has_abstract:true,is_paratext:false,"
-           f"is_retracted:false,cited_by_count:>{min_cites},from_publication_date:{since}")
+    min_cites = config.CLASSIC_MIN_CITES.get(topic, 300) if min_cites is None else min_cites
+    cutoff = f"{today_et().year - config.CLASSIC_MIN_AGE}-12-31"
+    eras = config.CLASSIC_ERAS
     out = []
-    for w in works(flt, sample=n, seed=seed, per_page=n):
-        sid = short_id(((w.get("primary_location") or {}).get("source") or {}).get("id"))
-        jkey = VENUE_BY_SOURCE[sid].key if sid in VENUE_BY_SOURCE else "other"
-        c = work_to_candidate(w, topic, "classic", f"classic:{jkey}")
-        if c:
-            c.notes.append("OpenAlex 随机抽样")
-            out.append(c)
-    log.info("openalex %s classics: %d sampled (seed=%s)", topic, len(out), seed)
+    for i, (start, end) in enumerate(eras):
+        k = n // len(eras) + (1 if i < n % len(eras) else 0)
+        end = min(end or cutoff, cutoff)
+        if k <= 0 or start > end:
+            continue
+        flt = (f"primary_location.source.id:{_ids(source_ids)},type:article,has_abstract:true,is_paratext:false,"
+               f"is_retracted:false,cited_by_count:>{min_cites},from_publication_date:{start},to_publication_date:{end}")
+        for w in works(flt, sample=k, seed=seed, per_page=k):
+            sid = short_id(((w.get("primary_location") or {}).get("source") or {}).get("id"))
+            jkey = VENUE_BY_SOURCE[sid].key if sid in VENUE_BY_SOURCE else "other"
+            c = work_to_candidate(w, topic, "classic", f"classic:{jkey}")
+            if c:
+                c.notes.append("OpenAlex 随机抽样")
+                out.append(c)
+    years = sorted(c.year for c in out if c.year)
+    log.info("openalex %s classics: %d sampled (seed=%s, cited > %d, %s–%s)", topic, len(out), seed, min_cites,
+             years[0] if years else "?", years[-1] if years else "?")
     return out
 
 

@@ -17,6 +17,16 @@ EXPLOIT_PROB = 0.6                                       # 60/40 epsilon-greedy:
 POOL_SIZE = {"stat": 24, "econ": 24, "llm": 28}           # "24 选 4" / "24 选 4" / "28 选 4"
 POOL_MIN = {"stat": 6, "econ": 6, "llm": 10}               # below this the topic still runs, with a warning
 EXTRA_MAX = 3                                            # 「再来一篇」: at most this many per run
+
+# Classics. The OpenAlex random sample of the top journals is drawn per era and from influential papers only
+# (a plain "cited > 20 since 1950" sample was mostly obscure, narrow papers the editor rightly passed over), and
+# each day's picks include at least CLASSIC_MIN_PER_DAY classics, enforced in code like the llm balance.
+CLASSIC_MIN_AGE = 10                                     # years: a classic was published at least this long ago
+CLASSIC_MIN_CITES = {"stat": 300, "econ": 300}           # OpenAlex citation floor for the classic sample
+CLASSIC_ERAS = [("1950-01-01", "1979-12-31"),            # an equal share of the sample from each era;
+                ("1980-01-01", "1999-12-31"),            # None = up to the CLASSIC_MIN_AGE cutoff
+                ("2000-01-01", None)]
+CLASSIC_MIN_PER_DAY = {"stat": 2, "econ": 2, "llm": 0}   # llm stays frontier research by design
 OPENALEX_SAMPLE = 15                                     # sample=15&seed=<today's random number>
 TOPICS = ("stat", "econ", "llm")
 
