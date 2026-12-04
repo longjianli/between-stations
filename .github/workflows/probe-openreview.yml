@@ -1,0 +1,45 @@
+# Temporary: does OpenReview answer requests from GitHub's runners? (deleted after one run)
+name: Probe OpenReview
+on:
+  push:
+    branches: ["claude/probe-openreview-*"]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask OpenReview for one forum, a few ways
+        shell: python
+        run: |
+          import collections, json, urllib.request, urllib.error
+          UA = "BetweenStations/1.0 (personal reading pipeline)"
+          urls = [
+            "https://api2.openreview.net/notes?forum=DhZoJjdjzK&limit=1000",
+            "https://api2.openreview.net/notes?id=DhZoJjdjzK",
+            "https://api.openreview.net/notes?forum=rJl-b3RcF7&limit=1000",
+            "https://api2.openreview.net/notes/search?term=homeopathic&source=all&group=ICLR.cc/2027/Conference&limit=50",
+            "https://openreview.net/forum?id=DhZoJjdjzK",
+            "https://openreview.net/pdf?id=DhZoJjdjzK",
+          ]
+          for u in urls:
+              req = urllib.request.Request(u, headers={"User-Agent": UA, "Accept": "application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      code, body, ctype = r.status, r.read(), r.headers.get("content-type", "")
+              except urllib.error.HTTPError as e:
+                  code, body, ctype = e.code, e.read(), e.headers.get("content-type", "")
+              except Exception as e:
+                  print(u, "ERROR", type(e).__name__, e); continue
+              print("==", u, code, len(body), ctype)
+              if body[:5] == b"%PDF-":
+                  print("   PDF"); continue
+              try:
+                  d = json.loads(body)
+              except Exception:
+                  print("   ", body[:160]); continue
+              if "notes" in d:
+                  kinds = collections.Counter(((n.get("invitations") or [n.get("invitation") or ""])[0]).split("/-/")[-1] for n in d["notes"])
+                  print("   notes", len(d["notes"]), dict(kinds))
+              else:
+                  print("   ", str(d)[:200])
