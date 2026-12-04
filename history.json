@@ -235,8 +235,19 @@
         "t:489a038ae853494a",
         "url:arxiv.org/abs/2502.17424"
       ]
+    },
+    {
+      "id": "20261204-llm-496cc8",
+      "date": "2026-12-04",
+      "topic": "llm",
+      "title": "Reward Bias Substitution: Why Fixing One Reward Model Bias Can Create Another",
+      "source_url": "https://ai.stanford.edu/blog/reward-bias-substitution/",
+      "keys": [
+        "t:af7205449a1b8dce",
+        "url:ai.stanford.edu/blog/reward-bias-substitution"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-04T21:21:11Z"
+  "updated_at": "2026-12-04T22:47:37Z"
 }
