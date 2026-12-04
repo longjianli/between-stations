@@ -1,4 +1,99 @@
 {
   "schema": 1,
-  "items": []
+  "items": [
+    {
+      "id": "20261204-stat-39f21d",
+      "date": "2026-12-04",
+      "topic": "stat",
+      "title": "Exploding variance of means of exponentials: least-squares to the rescue",
+      "source_url": "https://francisbach.com/spectral_log_density_estimation/",
+      "keys": [
+        "t:02571551901746ac",
+        "url:francisbach.com/spectral_log_density_estimation"
+      ]
+    },
+    {
+      "id": "20261204-stat-a72a4c",
+      "date": "2026-12-04",
+      "topic": "stat",
+      "title": "Diffusion Removes Langevin's Conditioning Dependence: A Sharp Gaussian Analysis",
+      "source_url": "https://arxiv.org/abs/2610.12052",
+      "keys": [
+        "arxiv:2610.12052",
+        "doi:10.48550/arxiv.2610.12052",
+        "oa:W7221076341",
+        "t:32ce4ca7be6a101b",
+        "url:arxiv.org/abs/2610.12052"
+      ]
+    },
+    {
+      "id": "20261204-econ-0d3a39",
+      "date": "2026-12-04",
+      "topic": "econ",
+      "title": "The Polarization Paradox: Why More Connections Can Divide Us",
+      "source_url": "https://doi.org/10.1093/qje/qjag062",
+      "keys": [
+        "doi:10.1093/qje/qjag062",
+        "oa:W7241593802",
+        "t:4ccc501ff951ed29",
+        "url:doi.org/10.1093/qje/qjag062"
+      ]
+    },
+    {
+      "id": "20261204-econ-6928f0",
+      "date": "2026-12-04",
+      "topic": "econ",
+      "title": "Difference-in-Differences with a Continuous Treatment",
+      "source_url": "https://doi.org/10.1257/aer.20240137",
+      "keys": [
+        "arxiv:2107.02637",
+        "doi:10.1257/aer.20240137",
+        "doi:10.48550/arxiv.2107.02637",
+        "oa:W3186938411",
+        "t:b728596a1268128f",
+        "url:doi.org/10.1257/aer.20240137"
+      ]
+    },
+    {
+      "id": "20261204-llm-3df821",
+      "date": "2026-12-04",
+      "topic": "llm",
+      "title": "Homeopathic Learning: Diluting Poisoned Fine-Tuning Data Can Strengthen Its Effect",
+      "source_url": "https://truthful.ai/papers/homeopathic-learning/",
+      "keys": [
+        "arxiv:2611.10110",
+        "doi:10.48550/arxiv.2611.10110",
+        "oa:W7225692619",
+        "t:4951bf266de3d81a",
+        "url:truthful.ai/papers/homeopathic-learning"
+      ]
+    },
+    {
+      "id": "20261204-llm-adb256",
+      "date": "2026-12-04",
+      "topic": "llm",
+      "title": "Residual Expertise Is Not Decision Value",
+      "source_url": "https://arxiv.org/abs/2611.39625",
+      "keys": [
+        "arxiv:2611.39625",
+        "doi:10.48550/arxiv.2611.39625",
+        "oa:W7242015553",
+        "t:75cc61ce0f93056c",
+        "url:arxiv.org/abs/2611.39625"
+      ]
+    },
+    {
+      "id": "20261204-llm-55b8eb",
+      "date": "2026-12-04",
+      "topic": "llm",
+      "title": "Takeaways from practicing incident investigation",
+      "source_url": "https://metr.org/notes/2026-12-01-takeaways-from-practicing-incident-investigation/",
+      "keys": [
+        "t:d518b83e0b47b089",
+        "url:metr.org/notes/2026-12-01-takeaways-from-practicing-incident-investigation"
+      ]
+    }
+  ],
+  "taste": {},
+  "updated_at": "2026-12-04T07:53:03Z"
 }
