@@ -92,8 +92,22 @@
         "t:d518b83e0b47b089",
         "url:metr.org/notes/2026-12-01-takeaways-from-practicing-incident-investigation"
       ]
+    },
+    {
+      "id": "20261204-llm-7602ea",
+      "date": "2026-12-04",
+      "topic": "llm",
+      "title": "Reward Optimization Favors Undetected Violations and Motivated Reasoning",
+      "source_url": "https://arxiv.org/abs/2612.04113",
+      "keys": [
+        "arxiv:2612.04113",
+        "doi:10.48550/arxiv.2612.04113",
+        "oa:W7242377233",
+        "t:9c360bb14f9fc169",
+        "url:arxiv.org/abs/2612.04113"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-04T07:53:03Z"
+  "updated_at": "2026-12-04T12:07:04Z"
 }
