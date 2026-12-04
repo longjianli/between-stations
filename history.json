@@ -37,7 +37,9 @@
         "oa:W7241593802",
         "t:4ccc501ff951ed29",
         "url:doi.org/10.1093/qje/qjag062"
-      ]
+      ],
+      "removed": true,
+      "removed_at": "2026-12-04T19:03:23Z"
     },
     {
       "id": "20261204-econ-6928f0",
@@ -66,7 +68,9 @@
         "oa:W7225692619",
         "t:4951bf266de3d81a",
         "url:truthful.ai/papers/homeopathic-learning"
-      ]
+      ],
+      "removed": true,
+      "removed_at": "2026-12-04T19:03:23Z"
     },
     {
       "id": "20261204-llm-adb256",
@@ -133,7 +137,9 @@
         "oa:W7240072066",
         "t:eda2815178a61ab5",
         "url:doi.org/10.1093/restud/rdag130"
-      ]
+      ],
+      "removed": true,
+      "removed_at": "2026-12-04T19:03:23Z"
     },
     {
       "id": "20261204-stat-9e1760",
@@ -165,5 +171,5 @@
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-04T18:07:03Z"
+  "updated_at": "2026-12-04T19:03:23Z"
 }
