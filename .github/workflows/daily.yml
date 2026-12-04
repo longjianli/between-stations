@@ -9,6 +9,7 @@
 #
 # Manual run: Actions > Daily edition > Run workflow, then pick an action. The reader's 「再来一篇」 button
 # starts the same thing through the API (action extra), with the fine-grained token saved on the phone.
+# Action add writes the papers named in the "papers" input and adds them to the latest edition.
 # Pushes that change the site itself (site/**) are deployed without generating anything. The reader's
 # feedback.json commits do not match these paths, so they never trigger a run.
 
@@ -22,15 +23,19 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "publish = 生成今天这一期（已有则跳过）并部署；extra = 给最新一期再加 1 篇（主题见 topic）；regenerate = 重写今天这一期；dry-run = 试跑不发布（结果在 Artifacts）；deploy-only = 只重新部署网站"
+        description: "publish = 生成今天这一期（已有则跳过）并部署；extra = 给最新一期再加 1 篇（主题见 topic）；regenerate = 重写今天这一期；dry-run = 试跑不发布（结果在 Artifacts）；deploy-only = 只重新部署网站；add = 把 papers 里指定的论文写成文章，加进最新一期"
         type: choice
-        options: [publish, extra, regenerate, dry-run, deploy-only]
+        options: [publish, extra, regenerate, dry-run, deploy-only, add]
         default: publish
       topic:
         description: "extra 的主题：any = 随机；classic = 统计或经济的经典论文（10 年以上）；stat / econ / llm"
         type: choice
         options: [any, classic, stat, econ, llm]
         default: any
+      papers:
+        description: "add 的论文：每篇写「主题 论文号 [全文 PDF 链接]」，多篇用 ; 隔开。论文号是 DOI、arXiv 号或 OpenAlex 号，例如 econ 10.1093/restud/rdag130 https://example.org/paper.pdf; llm 2611.10110"
+        type: string
+        default: ""
   push:
     branches: [main]
     paths: ["site/**", "scripts/stamp_sw.py", ".github/workflows/daily.yml"]
@@ -105,13 +110,15 @@ jobs:
       - name: Run the pipeline
         id: pipeline
         if: steps.gate.outputs.run == 'true'
-        # The pipeline keeps its own time budget (28 min for an extra article, 105 for an edition) and stops
-        # early, with a reason, when Claude is slow, the plan's usage limit is reached or sign-in fails.
-        timeout-minutes: ${{ inputs.action == 'extra' && 35 || 115 }}
+        # The pipeline keeps its own time budget (28 min for an extra article, 50 for named papers, 105 for an
+        # edition) and stops early, with a reason, when Claude is slow, the plan's usage limit is reached or
+        # sign-in fails.
+        timeout-minutes: ${{ inputs.action == 'extra' && 35 || inputs.action == 'add' && 60 || 115 }}
         env:
           ACTION: ${{ inputs.action || 'scheduled' }}
           MODE: ${{ steps.gate.outputs.mode }}
           TOPIC: ${{ inputs.topic || 'any' }}
+          PAPERS: ${{ inputs.papers }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           DISABLE_AUTOUPDATER: "1"
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -133,6 +140,7 @@ jobs:
             scheduled)  python -m pipeline.run_daily --respect-schedule ;;
             publish)    python -m pipeline.run_daily ;;
             extra)      python -m pipeline.run_daily --extra 1 --topic "$TOPIC" ;;
+            add)        python -m pipeline.run_daily --add "$PAPERS" ;;
             regenerate) python -m pipeline.run_daily --force ;;
             dry-run)    python -m pipeline.run_daily --dry-run --out build/dry-run.json ;;
           esac
@@ -150,6 +158,9 @@ jobs:
         run: exit 1
       - name: "Stopped (no-article): no candidate passed the quality checks"
         if: failure() && steps.pipeline.outputs.stop == 'no-article'
+        run: exit 1
+      - name: "Stopped (bad-request): the papers input could not be read"
+        if: failure() && steps.pipeline.outputs.stop == 'bad-request'
         run: exit 1
 
       - name: Keep the dry-run result
@@ -180,6 +191,8 @@ jobs:
             git commit -q -m "Remove the articles the reader deleted in the app"
           elif [ "$ACTION" = "extra" ]; then
             git commit -q -m "Extra article ($TOPIC) for the latest edition"
+          elif [ "$ACTION" = "add" ]; then
+            git commit -q -m "The reader's papers for the latest edition"
           else
             git commit -q -m "Edition $(TZ=America/New_York date +%F)"
           fi

@@ -8,6 +8,9 @@
                                                       # latest edition (any = random topic, classic = a
                                                       # stat/econ paper at least CLASSIC_MIN_AGE years old)
     python -m pipeline.run_daily --removals-only      # only delete what the reader removed in the app
+    python -m pipeline.run_daily --add "econ 10.1093/restud/rdag130 https://example.org/paper.pdf; llm 2611.10110"
+                                                      # papers the reader names, added to the latest edition
+                                                      # (TOPIC ID [PDF_URL]; see pipeline/manual.py)
 
 Every real run first deletes the articles the reader removed in the app (feedback.json "removed").
 
@@ -23,10 +26,10 @@ import secrets
 import sys
 from pathlib import Path
 
-from . import config, editor, fulltext, prompts, schedule, store, taste, writer
+from . import config, editor, fulltext, manual, prompts, schedule, store, taste, writer
 from .candidates import SourceReport, build_pools
 from .llm import Budget, LLMError, LLMStop, OutOfTime, make_client
-from .util import ROOT, iso_utc, log, setup_logging, today_et, truncate, write_json
+from .util import ROOT, iso_utc, log, setup_logging, sha, today_et, truncate, write_json
 
 
 def apply_reader_removals() -> int:
@@ -128,9 +131,9 @@ def _fill_slots(llm, topic, pool, taste_md, rng, date, used_keys, log_rows, quot
             log.warning("%s slot %d: no candidate passed after %d attempts", topic, slot + 1, config.MAX_CANDIDATE_ATTEMPTS)
 
 
-def step_summary(date: str, articles: list[dict], rows: list[dict], report: SourceReport, usage: str, seed: int,
-                 extra: bool = False, stop: tuple[str, str] | None = None) -> str:
-    head = f"## Between Stations · {'extra article for the ' if extra else ''}{date}{' edition' if extra else ''}"
+def step_summary(date: str, articles: list[dict], rows: list[dict], report: SourceReport | None, usage: str, seed: int,
+                 extra: bool = False, stop: tuple[str, str] | None = None, head: str | None = None) -> str:
+    head = head or f"## Between Stations · {'extra article for the ' if extra else ''}{date}{' edition' if extra else ''}"
     lines = [head, ""]
     if stop:
         lines += [f"> **Stopped early ({stop[0]}):** {stop[1]}", ""]
@@ -138,7 +141,8 @@ def step_summary(date: str, articles: list[dict], rows: list[dict], report: Sour
               "| topic | slot | mode | candidate | status |", "|---|---|---|---|---|"]
     for r in rows:
         lines.append(f"| {r['topic']} | {r['slot']} | {r['mode']} | [{r['title'][:70]}]({r['url']}) | {r['status']} |")
-    lines += ["", report.markdown()]
+    if report is not None:
+        lines += ["", report.markdown()]
     return "\n".join(lines)
 
 
@@ -149,6 +153,7 @@ STOP_HINTS = {
     "busy": "Claude did not answer in time (slow or overloaded); try again later.",
     "no-article": "No candidate passed the quality checks this time.",
     "no-edition": "No edition has been published yet.",
+    "bad-request": "The papers could not be read: give each as TOPIC ID [PDF_URL], several separated by \";\".",
 }
 
 
@@ -162,6 +167,115 @@ def report_stop(reason: str, message: str, *, error: bool = True) -> None:
         text = f"{STOP_HINTS.get(reason, '')} {message}".strip()
         text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")[:900]
         print(f"::{'error' if error else 'warning'} title=Stopped early ({reason})::{text}", flush=True)
+
+
+def run_add(args, dry: bool) -> int:
+    """The reader's named papers (--add): each is written from its complete text, exactly like a picked candidate,
+    and added to the latest edition. A paper already on the site is skipped; one the reader removed earlier may
+    come back (it gets a new id, so the old removal cannot take it away again)."""
+    try:
+        requests = manual.parse(args.add)
+    except manual.BadRequest as e:
+        report_stop("bad-request", str(e))
+        return 1
+    budget = Budget(args.budget_min or config.RUN_BUDGET_MIN["add"])
+    date = store.latest_real_date()
+    if not date:
+        report_stop("no-edition", "No edition has been published yet: run the daily edition first.")
+        return 1
+    seed = args.seed or (secrets.randbelow(2**31 - 2) + 1)
+    log.info("Reader's papers for edition %s: %s · %s%s", date, "; ".join(map(str, requests)),
+             "MOCK " if args.mock else "", "DRY RUN" if dry else "")
+    try:
+        llm = make_client(args.mock, seed)
+        if not llm.mock:
+            llm.model
+    except LLMStop as e:
+        report_stop(e.reason, str(e))
+        return 2
+    except LLMError as e:
+        log.error("%s", e)
+        return 2
+    llm.budget = budget
+    log.info("time budget: %g minutes", budget.minutes)
+
+    history = store.load_history()
+    taken = ({i.get("id") for i in history.get("items", [])} | {a["id"] for a in store.load_corpus()}
+             | set(taste.load_removed()))
+    rows: list[dict] = []
+    articles: list[dict] = []
+    stopped: LLMStop | None = None
+    for n, req in enumerate(requests, 1):
+        row = {"topic": req.topic, "slot": n, "mode": "reader", "title": req.ident, "url": "", "status": ""}
+        rows.append(row)
+        if budget.left() < config.MIN_SECONDS_FOR_ARTICLE:
+            stopped = OutOfTime(f"less than {config.MIN_SECONDS_FOR_ARTICLE // 60} minutes of the run's "
+                                f"{budget.minutes:g}-minute budget left; not starting {req.ident}")
+            row["status"] = "not started (time)"
+            break
+        try:
+            c = manual.resolve(req)
+        except Exception as e:          # not found, or the lookup failed: the other papers still go ahead
+            row["status"] = f"not found ({truncate(str(e), 120)})"
+            log.warning("%s: %s", req.ident, e)
+            continue
+        row["title"], row["url"] = c.title, c.url
+        here = manual.on_site(c)
+        if here:
+            row["status"] = f"already on the site ({here})"
+            continue
+        st = fulltext.acquire(c)
+        if not st.complete:             # the reader's rule holds here too: never from an abstract
+            row["status"] = f"no full text ({truncate(st.why, 120)})"
+            continue
+        pick = editor.Pick(index=-1, candidate=c, mode="reader", reason=manual.REASON["zh"],
+                           reason_en=manual.REASON["en"])
+        try:
+            art = writer.write(llm, pick, st, date)
+        except LLMStop as e:
+            stopped = e
+            row["status"] = f"stopped ({e.reason})"
+            break
+        except LLMError as e:
+            log.warning("writer failed: %s", e)
+            art = None
+        if not art:
+            row["status"] = "quality gate"
+            continue
+        while art["id"] in taken:       # the paper was removed before: never reuse that id
+            art["id"] = f"{date.replace('-', '')}-{c.topic}-{sha(c.url + '|' + art['id'], 6)}"
+        taken.add(art["id"])
+        row["status"] = "published (read in full: " + (f"{st.pages} pages" if st.pages else f"{len(st.body)} chars") + ")"
+        articles.append(art)
+
+    stop: tuple[str, str] | None = None
+    if stopped:
+        stop = (stopped.reason, str(stopped))
+    elif not articles:
+        stop = ("no-article", "none of the papers could be written: " + "; ".join(
+            f"{r['title'][:60]}: {r['status']}" for r in rows))
+    head = f"## Between Stations · the reader's papers for the {date} edition"
+    summary = step_summary(date, articles, rows, None, llm.usage.summary(), seed, stop=stop, head=head)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write(summary + "\n")
+    log.info(llm.usage.summary())
+    log.info("generated %d/%d articles", len(articles), len(requests))
+    if stop:
+        report_stop(*stop, error=not articles)
+    if dry:
+        out = Path(args.out) if args.out else ROOT / "build" / f"dry-run-add-{date}.json"
+        write_json(out, {"date": date, "seed": seed, "articles": articles, "log": rows})
+        log.info("dry run: wrote %s (site/data untouched)", out)
+        return 0 if articles else 1
+    if not articles:
+        log.error("nothing published")
+        return 1
+    index = store.publish_extra(date, articles)
+    store.remember(history, articles)
+    store.save_history(history)
+    log.info("published: %s", store.summarize_index(index))
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -184,6 +298,9 @@ def main(argv: list[str] | None = None) -> int:
                          % (config.RUN_BUDGET_MIN["daily"], config.RUN_BUDGET_MIN["extra"]))
     ap.add_argument("--removals-only", action="store_true",
                     help="only delete the articles the reader removed in the app (no Claude needed)")
+    ap.add_argument("--add", metavar="PAPERS",
+                    help='papers the reader names, added to the latest edition: "TOPIC ID [PDF_URL]", several '
+                         'separated by ";" (ID: DOI, arXiv id or OpenAlex id; see pipeline/manual.py)')
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args(argv)
     setup_logging(args.verbose)
@@ -193,6 +310,8 @@ def main(argv: list[str] | None = None) -> int:
         apply_reader_removals()
     if args.removals_only:
         return 0
+    if args.add:
+        return run_add(args, dry)
 
     extra = max(0, min(args.extra, config.EXTRA_MAX))
     # The clock starts now, so slow sources count against the budget too.

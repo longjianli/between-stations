@@ -386,6 +386,7 @@ a.tool { text-decoration: none; }
   letter-spacing: 0.02em;
 }
 .mode-explore { border-style: dashed; }
+.mode-reader { border-color: var(--meta); color: var(--text-2); }   /* the accent stays reserved for links and actions */
 .tag-sample {
   display: inline-block;
   margin-left: 8px;

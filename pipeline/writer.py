@@ -10,7 +10,7 @@ from .util import iso_utc, log, sha
 from .validate import (check, clean_article_text, hard_failures, literature_problems, measure, min_reading_notes,
                        reading_problems)
 
-MODE_LABEL = {"exploit": "偏好精选（exploit）", "explore": "随机探索（explore）"}
+MODE_LABEL = {"exploit": "偏好精选（exploit）", "explore": "随机探索（explore）", "reader": "读者指定"}
 
 
 def article_id(date: str, pick: Pick) -> str:
@@ -94,6 +94,8 @@ def write(llm, pick: Pick, st: SourceText, date: str) -> dict | None:
         reading, cov = reading_problems(out.get("reading_notes"), st.body, st.kind)
         log.info("writer: draft %d reading notes: %s", attempt + 1, cov.summary())
         article["source"]["read"] = {"pages": st.pages, "chars": len(st.body), "sections": cov.found}
+        if st.url:
+            article["source"]["read"]["url"] = st.url      # the copy that was read (arXiv, an author's PDF...)
         problems = reading + check(article, grounding, expected_topic=c.topic)
         if c.kind == "paper":
             problems += literature_problems(article)

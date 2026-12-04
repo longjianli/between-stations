@@ -865,7 +865,13 @@ async function phaseG(browser, base) {
   const DAY = idx.editions[0].date;
   const PAGES_ID = 'sample-econ-persuasion', CHARS_ID = 'sample-llm-collapse', ABSTRACT_ID = 'sample-stat-fdr';
   idx.articles.find((a) => a.id === PAGES_ID).source.read = { pages: 12, chars: 61234, sections: 7 };
-  idx.articles.find((a) => a.id === CHARS_ID).source.read = { pages: null, chars: 45210, sections: 5 };
+  idx.articles.find((a) => a.id === CHARS_ID).source.read = { pages: null, chars: 45210, sections: 5, url: 'https://arxiv.org/html/2305.17493' };
+  // a paper the reader asked for (run_daily --add), read from a copy on another host than its 「阅读原文」 page
+  const READER_ID = 'sample-llm-superposition';
+  const readerArt = idx.articles.find((a) => a.id === READER_ID);
+  readerArt.selection_mode = 'reader';
+  readerArt.source.read = { pages: 30, chars: 90000, sections: 12, url: 'https://arxiv.org/html/2209.10652' };
+  idx.catalog.find((c) => c.id === READER_ID).selection_mode = 'reader';
   const X = 'sample-stat-propensity', Y = 'sample-llm-horizon', Z = 'sample-econ-lemons', OTHER_GONE = 'other-device-gone';
   const titleX = idx.articles.find((a) => a.id === X).zh.title;
 
@@ -1106,7 +1112,19 @@ async function phaseG(browser, base) {
   await page.waitForFunction(() => document.documentElement.lang === 'zh-CN');
   await page.goto(base + '#/a/' + CHARS_ID);
   await page.waitForSelector('.reader-title');
-  check((await textOf(page, '.source-top .read-note')) === '已通读全文（约 45 千字）', 'pages null: 「已通读全文（约 45 千字）」 (chars / 1000, rounded)');
+  check((await textOf(page, '.source-top .read-note')) === '已通读全文（约 45 千字） · 读的版本（可能和正式发表版略有不同）',
+    'pages null: 「已通读全文（约 45 千字）」 (chars / 1000, rounded)');
+  check(await page.getAttribute('.source-top .read-version', 'href') === 'https://arxiv.org/html/2305.17493' &&
+    await page.getAttribute('.source-top .read-version', 'target') === '_blank',
+    'read from another host than the DOI page: a 「读的版本」 link to that copy, noting it may differ from the published version');
+  await page.goto(base + '#/a/' + READER_ID);
+  await page.waitForSelector('.reader-title');
+  check((await textOf(page, '.source-top .read-note')) === '已通读正文 30 页（不含参考文献和附录） · 读的版本' &&
+    (await textOf(page, '.source-top .mode')) === '读者指定',
+    'a paper the reader asked for: 「读者指定」 badge; 「读的版本」 without the note when there is no DOI');
+  await page.goto(base + '#/');
+  await page.waitForSelector('.toc-item[data-id="' + READER_ID + '"]');
+  check((await textOf(page, '.toc-item[data-id="' + READER_ID + '"] .mode')) === '读者指定', 'and the same badge on its card');
   await page.goto(base + '#/a/' + ABSTRACT_ID);
   await page.waitForSelector('.reader-title');
   check(await page.locator('.read-note').count() === 0 && /本文依据摘要与元数据撰写，未读取全文/.test(await textOf(page, '.source-top')),

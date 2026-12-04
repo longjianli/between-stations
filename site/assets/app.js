@@ -77,6 +77,8 @@
       fontSmaller: '缩小字号', fontLarger: '放大字号', sourceInfo: '原文信息', origTitle: '原题',
       editorNote: '主编按', modeExploit: '偏好精选', modeExplore: '随机探索',
       modeExploitHelp: '按你的阅读画像挑选', modeExploreHelp: '刻意跳出你的偏好，拓宽视野',
+      modeReader: '读者指定', modeReaderHelp: '你点名要读的论文',
+      readVersion: '读的版本', readVersionNote: '（可能和正式发表版略有不同）',
       readPaper: '查看原始论文 ↗', readPost: '原文链接 ↗', related: '相关论文 ↗',
       evidenceAbstract: '本文依据摘要与元数据撰写，未读取全文。', sample: '示例', minRead: '约 {n} 分钟', etAl: ' 等',
       fbTitle: '这篇怎么样？', like: '👍 喜欢', dislike: '👎 不感兴趣', fbNotePh: '一句话反馈（可选）',
@@ -146,6 +148,8 @@
       fontSmaller: 'Smaller text', fontLarger: 'Larger text', sourceInfo: 'Source', origTitle: 'Original title',
       editorNote: "Editor's note", modeExploit: 'Picked for you', modeExplore: 'Exploration',
       modeExploitHelp: 'Chosen to match your reading profile', modeExploreHelp: 'Deliberately outside your usual taste',
+      modeReader: 'Requested', modeReaderHelp: 'A paper you asked for',
+      readVersion: 'version read', readVersionNote: ' (may differ slightly from the published version)',
       readPaper: 'Read Original Source ↗', readPost: 'Read Original Source ↗', related: 'Related paper ↗',
       evidenceAbstract: 'Written from the abstract and metadata; the full text was not available.', sample: 'Sample', minRead: '{n} min read', etAl: ' et al.',
       fbTitle: 'How was this one?', like: '👍 Like', dislike: '👎 Not for me', fbNotePh: 'One-line note (optional)',
@@ -316,12 +320,11 @@
   function summaryOf(a) { return (a[S.lang] && a[S.lang].summary) || ''; }
   function venueShortOf(a) { var s = a.source || {}; return s.venue_short || s.venue || a.venue_short || ''; }
   function yearOf(a) { return (a.source && a.source.year) || a.year || ''; }
+  var MODE_KEYS = { exploit: 'modeExploit', explore: 'modeExplore', reader: 'modeReader' };
   function modeBadge(mode) {
-    if (mode !== 'exploit' && mode !== 'explore') { return null; }
-    return h('span', {
-      class: 'mode mode-' + mode,
-      title: mode === 'exploit' ? t('modeExploitHelp') : t('modeExploreHelp')
-    }, mode === 'exploit' ? t('modeExploit') : t('modeExplore'));
+    var k = MODE_KEYS.hasOwnProperty(mode) ? MODE_KEYS[mode] : null;
+    if (!k) { return null; }
+    return h('span', { class: 'mode mode-' + mode, title: t(k + 'Help') }, t(k));
   }
   function sep() { return h('span', { class: 'sep', 'aria-hidden': 'true' }, '·'); }
 
@@ -921,8 +924,18 @@
     if (actions.firstChild) { box.appendChild(actions); }
     var read = readNote(s.read);
     if (a.evidence === 'abstract') { box.appendChild(h('p', { class: 'evidence' }, t('evidenceAbstract'))); }
-    else if (read) { box.appendChild(h('p', { class: 'evidence read-note' }, read)); }
+    else if (read) { box.appendChild(h('p', { class: 'evidence read-note' }, read, versionRead(a))); }
     return box;
+  }
+
+  // The copy that was read (source.read.url), when it is not the page 「阅读原文」 opens: an arXiv version, an
+  // author's PDF of a paywalled paper... With a DOI that copy may not be the published version, so it says so.
+  function hostOf(u) { var m = /^https?:\/\/([^\/?#]+)/i.exec(u || ''); return m ? m[1].toLowerCase().replace(/^www\./, '') : ''; }
+  function versionRead(a) {
+    var s = a.source || {}, r = s.read || {}, u = safeUrl(r.url);
+    if (!u || hostOf(u) === hostOf(a.source_url)) { return null; }
+    return [' · ', h('a', { class: 'read-version', href: u, target: '_blank', rel: 'noopener noreferrer' }, t('readVersion')),
+      s.doi ? t('readVersionNote') : ''];
   }
 
   // How much of the source the writer read: source.read = {pages: int|null, chars, sections}, on articles

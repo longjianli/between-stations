@@ -27,7 +27,7 @@ One JSON file per article: samples/<id>.json (UTF-8, ensure_ascii=False, indent=
     "origin": "sample",
     "related_url": "optional: when the primary source is a blog post that explains a paper, the paper's URL (e.g. https://arxiv.org/abs/2503.14499); else omit",
     "related_title": "optional: that paper's exact title; else omit",
-    "read": "pipeline articles: {\"pages\": main-text pages or null, \"chars\": main-text characters, \"sections\": verbatim quotes found} — how much of the source the writer read; omit in samples"
+    "read": "pipeline articles: {\"pages\": main-text pages or null, \"chars\": main-text characters, \"sections\": verbatim quotes found, \"url\": the copy that was read} — how much of the source the writer read, and where; omit in samples"
   },
   "evidence": "abstract" | "fulltext"   (pipeline articles are always "fulltext" now; "abstract" only on old ones),
   "tags_zh": ["2-3 个中文标签"],

@@ -33,6 +33,7 @@ class SourceText:
     notes: str = ""                # web-verification notes (research step, short posts only)
     note_urls: list[str] = field(default_factory=list)
     origins: list[str] = field(default_factory=list)   # where the text came from (for logs)
+    url: str = ""                  # the copy the main text was read from (shown with the article)
     complete: bool = False
     why: str = ""                  # why no complete text was found
     pages: int | None = None       # pages of main text in the PDF, when known
@@ -216,6 +217,7 @@ def _paper(c: Candidate, st: SourceText) -> None:
         if cut and len(main) >= config.PAPER_MIN_MAIN_CHARS:
             st.body, st.references, st.cut = main, refs, cut
             st.origins.append("arxiv-html")
+            st.url = f"https://arxiv.org/html/{norm_arxiv(c.arxiv_id)}"
         else:
             tried.append("arXiv HTML: " + ("none" if not html else "no clear end of the main text"))
     routes = pdf_routes(c)
@@ -233,6 +235,7 @@ def _paper(c: Candidate, st: SourceText) -> None:
                 continue
             st.body, st.references, st.cut = main, refs, cut or "end"
             st.origins.append(("arxiv" if "arxiv.org" in url else "oa") + "-pdf")
+            st.url = url
         if cut:
             st.pages = pdf.pages_until(len(main))
         elif st.origins[-1].endswith("-pdf"):
@@ -244,6 +247,7 @@ def _paper(c: Candidate, st: SourceText) -> None:
         if cut and len(main) >= config.PAPER_MIN_MAIN_CHARS + 4000:   # a real full-text page, not a landing page
             st.body, st.references, st.cut = main, refs, cut
             st.origins.append("oa-page")
+            st.url = c.oa_url
         else:
             tried.append(f"{_host(c.oa_url)}: no full text on the page")
     if not st.body:
@@ -265,6 +269,7 @@ def _post(c: Candidate, st: SourceText) -> None:
     else:
         st.origins.append("feed")
     st.body = clean_ws(body)
+    st.url = c.url
     need = config.TEASER_MIN_CHARS if c.teaser_only else config.POST_MIN_CHARS
     if len(st.body) < need:
         st.why = (f"paywalled teaser ({len(st.body)} characters)" if c.teaser_only

@@ -209,6 +209,7 @@ def remember(history: dict, articles: list[dict], extra_keys: dict[str, set[str]
         if a.get("sample"):
             continue
         keys = article_keys(a) | set((extra_keys or {}).get(a["id"], set()))
+        history["items"] = [i for i in history["items"] if i.get("id") != a["id"]]   # one entry per article
         history["items"].append({
             "id": a["id"],
             "date": a["date"],

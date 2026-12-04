@@ -17,6 +17,7 @@ EXPLOIT_PROB = 0.6                                       # 60/40 epsilon-greedy:
 POOL_SIZE = {"stat": 24, "econ": 24, "llm": 34}           # "24 选 4" / "24 选 4" / "34 选 4"
 POOL_MIN = {"stat": 6, "econ": 6, "llm": 10}               # below this the topic still runs, with a warning
 EXTRA_MAX = 3                                            # 「再来一篇」: at most this many per run
+ADD_MAX = 4                                              # papers the reader names (run_daily --add) per run
 
 # Classics. The OpenAlex random sample of the top journals is drawn per era and from influential papers only
 # (a plain "cited > 20 since 1950" sample was mostly obscure, narrow papers the editor rightly passed over), and
@@ -122,7 +123,7 @@ MAX_CANDIDATE_ATTEMPTS = 4           # per slot: if a pick fails (no full text, 
 # the 「再来一篇」 spinner) for an hour: every LLM call has a cap, and the whole run has a budget. Typical times:
 # editor ~10 s, research ~1.5 min, writer ~2-5 min, so the caps leave ample room for a slow day.
 LLM_CALL_TIMEOUT = {"taste": 300, "editor": 360, "research": 600, "writer": 900}   # seconds per call
-RUN_BUDGET_MIN = {"daily": 105, "extra": 28}   # minutes; the workflow step's own timeout is a little longer
+RUN_BUDGET_MIN = {"daily": 105, "extra": 28, "add": 50}   # minutes; the workflow step's own timeout is a little longer
 MIN_SECONDS_FOR_ARTICLE = 300        # don't start on another candidate with less time than this left
 CLI_MAX_RETRIES = 3                  # Claude Code's own API retries per call (its default of 10 can take 30 min)
 
