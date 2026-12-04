@@ -13,6 +13,9 @@
  *   D  daily update on a scratch copy of the site: a changed articles.json is picked up by the
  *      service worker (stale-while-revalidate → DATA_UPDATED → home re-renders), a new shard
  *      version replaces the old one, and a new BUILD of sw.js offers "updated — tap to reload".
+ *   E  archive paging.   F  「再来一篇」 against a mocked GitHub Actions API.
+ *   G  「删除这篇」: confirm, undo, hidden everywhere, the removed map synced to feedback.json (mocked), links
+ *      to a removed article, the settings list; the 「已通读正文」 line from source.read.
  *   S  screenshots (optional).
  *   B  offline (server killed + context offline): reload home and article, math + fonts,
  *      random draw skips read articles, feedback queues locally, archive, dark mode.
@@ -555,6 +558,15 @@ async function phaseB(a, server) {
   const dark = await page.evaluate(() => ({ theme: document.documentElement.getAttribute('data-theme'), bg: getComputedStyle(document.body).backgroundColor, fg: getComputedStyle(document.body).color }));
   check(dark.theme === 'dark' && dark.bg === 'rgb(25, 24, 23)' && dark.fg === 'rgb(236, 234, 228)', `dark mode colours (${dark.bg} / ${dark.fg})`);
 
+  // 「删除这篇」 needs no network: hidden at once, queued for the next sync
+  await page.goto(server.base + '#/a/sample-llm-superposition');
+  await page.waitForSelector('.reader .remove-btn');
+  await page.click('.reader .remove-btn');
+  await page.click('.modal-confirm .confirm-ok');
+  await page.waitForFunction(() => document.querySelector('.home .toc-item') && !document.querySelector('.toc-item[data-id="sample-llm-superposition"]'));
+  check(await page.locator('.toc-item').count() === 6 && await page.locator('.masthead [data-action="sync"] .badge').innerText() === '3',
+    'offline: 删除这篇 hides the article at once and queues the change (badge 3)');
+
   check(errors.filter((e) => !/net::ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(e)).length === 0,
     'no console errors offline' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await ctx.close();
@@ -844,6 +856,268 @@ async function phaseF(browser, base) {
   await ctx.close();
 }
 
+// G. 「删除这篇」: remove an article from the reader (confirm, undo, hidden everywhere), the removed map in
+//    feedback.json (GitHub API mocked: manual sync, another device's removal, the quiet auto-sync), links to a
+//    removed article, the settings list; and the 「已通读正文」 line from source.read (scratch copy of the data).
+async function phaseG(browser, base) {
+  console.log('\nG. 删除这篇 + source.read (mocked api.github.com)');
+  const idx = JSON.parse(JSON.stringify(FIXTURE.index));
+  const DAY = idx.editions[0].date;
+  const PAGES_ID = 'sample-econ-persuasion', CHARS_ID = 'sample-llm-collapse', ABSTRACT_ID = 'sample-stat-fdr';
+  idx.articles.find((a) => a.id === PAGES_ID).source.read = { pages: 12, chars: 61234, sections: 7 };
+  idx.articles.find((a) => a.id === CHARS_ID).source.read = { pages: null, chars: 45210, sections: 5 };
+  const X = 'sample-stat-propensity', Y = 'sample-llm-horizon', Z = 'sample-econ-lemons', OTHER_GONE = 'other-device-gone';
+  const titleX = idx.articles.find((a) => a.id === X).zh.title;
+
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  await ctx.route(/\/data\/articles\.json(\?.*)?$/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(idx) }));
+  // feedback.json already holds another device's vote and an old removal of an article the data no longer has
+  let fileContent = JSON.stringify({
+    schema: 1,
+    events: [{ id: 'fb-other-device', article_id: Y, vote: 'like', tags: [], note: '', ts: '2026-12-01T08:00:00.000Z' }],
+    removed: { [OTHER_GONE]: { on: true, ts: '2026-11-02T09:00:00.000Z', title: '早就删掉的一篇', topic: 'stat', date: '2026-11-01' } }
+  }, null, 2) + '\n';
+  let fileSha = 'g0', putCount = 0;
+  const calls = [], putMessages = [];
+  await ctx.route('https://api.github.com/**', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    calls.push(req.method() + ' ' + url.pathname + ' auth=' + (req.headers()['authorization'] || ''));
+    const json = (status, obj) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(obj) })
+      .catch(() => { /* context closed meanwhile */ });
+    if (req.method() === 'GET' && url.pathname === '/repos/me/reader/contents/feedback.json') {
+      return json(200, { type: 'file', encoding: 'base64', sha: fileSha, content: Buffer.from(fileContent, 'utf8').toString('base64').replace(/(.{60})/g, '$1\n') });
+    }
+    if (req.method() === 'PUT' && url.pathname === '/repos/me/reader/contents/feedback.json') {
+      const body = JSON.parse(req.postData());
+      if (body.sha !== fileSha) return json(409, { message: 'sha mismatch' });
+      putCount++;
+      fileContent = Buffer.from(body.content, 'base64').toString('utf8');
+      fileSha = 'g' + putCount;
+      putMessages.push(body.message);
+      return json(200, { content: { sha: fileSha } });
+    }
+    return json(404, { message: 'unexpected ' + req.method() + ' ' + url.pathname });
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  watchConsole(page, errors);
+  const remote = () => JSON.parse(fileContent);
+  const ls = (key, dflt) => page.evaluate(([k, d]) => JSON.parse(localStorage.getItem(k) || d), [key, dflt]);
+  const homeIds = () => page.$$eval('.toc-item', (els) => els.map((e) => e.getAttribute('data-id')));
+  const badge = () => page.evaluate(() => { const b = document.querySelector('.masthead [data-action="sync"] .badge'); return b.hidden ? '' : b.textContent; });
+  const toastHas = (re) => page.waitForFunction((src) => new RegExp(src).test(document.getElementById('toast').textContent), re.source, { timeout: 8000 });
+  const waitFor = async (fn, timeout) => {
+    const end = Date.now() + timeout;
+    let v;
+    do { v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 100)); } while (Date.now() < end);
+    return v;
+  };
+
+  // --- no token yet: everything stays on this device
+  await page.goto(base);
+  await page.waitForSelector('.toc-item');
+  await page.click('.toc-item[data-id="' + X + '"] .fav-btn');
+  await page.goto(base + '#/archive');
+  await page.waitForSelector('.archive .row');
+  await page.click('.archive .row[data-id="' + X + '"]');
+  await page.waitForSelector('.reader-title');
+  const rmBtn = page.locator('.reader .remove-line .remove-btn');
+  check(await rmBtn.count() === 1 && (await rmBtn.innerText()) === '删除这篇' &&
+    await page.evaluate(() => document.querySelector('.article-nav').nextElementSibling.classList.contains('remove-line')),
+    'the article ends with 「删除这篇」, right under the ☆ 收藏 · 随机 · 返回 row');
+  await rmBtn.click();
+  await page.waitForSelector('.modal-confirm');
+  const dlg = await page.evaluate(() => ({
+    role: document.querySelector('.modal').getAttribute('role'),
+    title: document.querySelector('.modal-confirm h2').textContent,
+    what: document.querySelector('.modal-confirm .confirm-what').textContent,
+    body: document.querySelector('.modal-confirm .confirm-body').textContent,
+    buttons: Array.prototype.map.call(document.querySelectorAll('.modal-confirm .confirm-actions .btn'), (b) => b.textContent + (/btn-danger/.test(b.className) ? '(danger)' : ''))
+  }));
+  check(dlg.role === 'alertdialog' && dlg.title === '从网站上删掉这篇？' && dlg.what === titleX &&
+    dlg.body === '删除后，它不会再出现在首页、往期和收藏里。同步后，下一次自动运行会把它从网站数据中彻底移除，以后也不会再选到它。' &&
+    JSON.stringify(dlg.buttons) === '["删除(danger)","取消"]', 'confirm dialog: 「从网站上删掉这篇？」, the article title, the explanation, 删除 (danger) and 取消');
+  await page.click('.modal-confirm .confirm-cancel');
+  check(await page.locator('.modal').count() === 0 && await page.locator('.reader-title').count() === 1 && !(await ls('bs.removed', '{}'))[X],
+    '取消 closes the dialog and keeps the article');
+
+  await rmBtn.click();
+  await page.click('.modal-confirm .confirm-ok');
+  await page.waitForFunction(() => location.hash === '#/archive' && document.querySelector('.archive .row'));
+  check(await page.locator('.archive .row[data-id="' + X + '"]').count() === 0 && /^6 篇/.test(await textOf(page, '.archive .page-sub')),
+    '删除 hides it at once and goes back to 往期, where it was opened (6 篇 left)');
+  check(/^已删除/.test(await textOf(page, '#toast')) && (await textOf(page, '#toast .toast-action')) === '撤销', 'toast 「已删除」 with 「撤销」');
+  const rem1 = await ls('bs.removed', '{}'), q1 = await ls('bs.remq', '[]');
+  check(rem1[X] && rem1[X].on === true && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(rem1[X].ts) && rem1[X].title === titleX && rem1[X].topic === 'stat' &&
+    rem1[X].date === DAY && q1.length === 1 && q1[0].id === X && q1[0].on === true && q1[0].ts === rem1[X].ts,
+    'bs.removed holds {on, ts, title, topic, date}; bs.remq queues the change');
+  await page.click('#toast .toast-action');
+  await page.waitForSelector('.archive .row[data-id="' + X + '"]');
+  const q2 = await ls('bs.remq', '[]');
+  check(/^7 篇/.test(await textOf(page, '.archive .page-sub')) && !(await ls('bs.removed', '{}'))[X] &&
+    q2.length === 1 && q2[0].on === false && q2[0].ts > q1[0].ts, '「撤销」 restores it at once; the queued change turns into on:false with a newer ts');
+
+  // remove it again, this time from 今日精选: gone from every list
+  await page.goto(base + '#/');
+  await page.waitForSelector('.toc-item');
+  await page.click('.toc-item[data-id="' + X + '"] .toc-title a');
+  await page.waitForSelector('.reader .remove-btn');
+  await page.click('.reader .remove-btn');
+  await page.click('.modal-confirm .confirm-ok');
+  await page.waitForFunction(() => location.hash === '#/' && document.querySelector('.home .toc-item'));
+  const ids2 = await homeIds();
+  check(ids2.length === 6 && ids2.indexOf(X) === -1 && /6 篇/.test(await textOf(page, '.home .page-sub')) &&
+    (await textOf(page, '.toc-section[data-topic="stat"] .count')) === '1 篇', 'back on 今日精选: 6 cards, counts leave it out (统计 1 篇)');
+  check(await page.locator('.home .list-block .row[data-id="' + X + '"]').count() === 0 && await page.locator('.home .list-block .empty').count() === 1,
+    'the favorites block on 今日精选 leaves it out');
+  await page.click('.chip[data-filter="stat"]');
+  check(JSON.stringify(await homeIds()) === JSON.stringify([ABSTRACT_ID]), 'filter 统计 shows only the other stat card');
+  await page.click('.chip[data-filter="all"]');
+  await page.goto(base + '#/archive');
+  await page.waitForSelector('.archive .row');
+  check(await page.locator('.archive .row').count() === 6 && await page.locator('.archive .row[data-id="' + X + '"]').count() === 0 &&
+    /^6 篇/.test(await textOf(page, '.archive .page-sub')), '往期: 6 rows, 6 篇');
+  await page.goto(base + '#/favorites');
+  await page.waitForSelector('.favorites .empty');
+  check(await page.locator('.favorites .row').count() === 0 && !!(await ls('bs.fav', '{}'))[X], '我的收藏 leaves it out (it stays a favorite underneath)');
+  const drawn = await page.evaluate(() => {
+    const out = [];
+    for (let i = 0; i < 25; i++) { window.BetweenStations.random(); out.push(decodeURIComponent(location.hash.replace(/^#\/a\//, ''))); }
+    return out;
+  });
+  check(drawn.length === 25 && drawn.indexOf(X) === -1 && drawn.every((id) => ids2.indexOf(id) !== -1), 'random draws never pick it (25 draws)');
+  await page.waitForSelector('.reader-title');
+  check(await badge() === '2' && calls.length === 0, 'no token: the removal waits on this device, the badge counts it (favorite + removal = 2), nothing is sent');
+
+  // --- with a token: 同步偏好 writes the removed map
+  await page.evaluate(() => localStorage.setItem('bs.gh', JSON.stringify({ owner: 'me', repo: 'reader', branch: 'main', path: 'feedback.json', token: 'github_pat_TESTTOKEN' })));
+  await page.goto(base + '#/');
+  await page.waitForSelector('.toc-item');
+  const tsX = (await ls('bs.removed', '{}'))[X].ts;
+  await page.click('.masthead [data-action="sync"]');
+  await toastHas(/删除已同步/);
+  const f1 = remote();
+  check(putCount === 1 && JSON.stringify(f1.removed[X]) === JSON.stringify({ on: true, ts: tsX, title: titleX, topic: 'stat', date: DAY }),
+    'sync writes removed[id] = {on: true, ts, title, topic, date} to feedback.json: ' + JSON.stringify(f1.removed[X]));
+  check(f1.removed[OTHER_GONE] && f1.removed[OTHER_GONE].on === true && f1.events.length === 1 && f1.favorites[X].on === true && /1 removal/.test(putMessages[0]),
+    "another device's removal and vote are kept, the favorite goes along (" + putMessages[0] + ')');
+  check((await ls('bs.remq', '[]')).length === 0 && (await ls('bs.favq', '[]')).length === 0 && await badge() === '', 'pending changes cleared after sync');
+  check(!(await ls('bs.removed', '{}'))[OTHER_GONE], 'a remote entry for an article the data no longer has is not copied here');
+  check(calls.every((c) => /auth=Bearer github_pat_TESTTOKEN$/.test(c)), 'every API call carries the Bearer token');
+
+  // --- a reload keeps it hidden; synced entries whose article left the data are pruned
+  await page.evaluate((day) => {
+    const m = JSON.parse(localStorage.getItem('bs.removed'));
+    m['gone-old'] = { on: true, ts: '2026-11-21T10:00:00.000Z', title: '早已从数据删除', topic: 'econ', date: '2026-11-20' };
+    m['gone-today'] = { on: true, ts: new Date().toISOString(), title: '数据里已经没有了', topic: 'llm', date: day };
+    localStorage.setItem('bs.removed', JSON.stringify(m));
+  }, DAY);
+  await page.reload();
+  await page.waitForSelector('.toc-item');
+  const ids4 = await homeIds(), rem4 = await ls('bs.removed', '{}');
+  check(ids4.length === 6 && ids4.indexOf(X) === -1, 'after a reload it stays hidden');
+  check(rem4[X] && !rem4['gone-old'] && !!rem4['gone-today'],
+    'synced entries whose article has left the data are pruned (one dated the latest edition stays until the data catches up)');
+
+  // --- another device removed Y: hidden here after a sync, nothing written back
+  const fy = remote();
+  fy.removed[Y] = { on: true, ts: new Date().toISOString(), title: '另一台设备删的', topic: 'llm', date: DAY };
+  fileContent = JSON.stringify(fy, null, 2) + '\n';
+  fileSha = 'other-device';
+  const putsY = putCount;
+  await page.click('.masthead [data-action="sync"]');
+  await toastHas(/已隐藏另一台设备删除的 1 篇/);
+  await page.waitForFunction((y) => !document.querySelector('.toc-item[data-id="' + y + '"]'), Y);
+  check((await homeIds()).length === 5 && putCount === putsY && (await ls('bs.removed', '{}'))[Y].on === true,
+    "a removal from another device hides that article after sync (5 cards, nothing written back)");
+
+  // --- a link to a removed article: a notice with 「恢复」, no white screen
+  await page.goto(base + '#/a/' + X);
+  await page.waitForSelector('.notice-removed');
+  const n6 = await page.evaluate(() => ({
+    h: document.querySelector('.notice-removed h2').textContent,
+    what: (document.querySelector('.notice-removed .removed-what') || {}).textContent,
+    restore: (document.querySelector('.notice-removed .restore-btn') || {}).textContent,
+    len: document.body.innerText.length
+  }));
+  check(n6.h === '这篇已从网站删除' && n6.what === titleX && n6.restore === '恢复' && n6.len > 100,
+    'a link to a removed article: 「这篇已从网站删除」 with 「恢复」 (' + n6.len + ' chars, no white screen)');
+  await page.click('.notice-removed .restore-btn');
+  await page.waitForSelector('.reader-title');
+  check((await textOf(page, '.reader-title')) === titleX && !(await ls('bs.removed', '{}'))[X], '「恢复」 brings the article back');
+  const back = await waitFor(() => { const r = remote().removed[X]; return r && r.on === false ? r : null; }, 8000);
+  check(!!back && back.ts > tsX && putCount === putsY + 1, 'with a token the restore syncs by itself: removed[id] becomes on:false with a newer ts');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('bs.remq') || '[]').length === 0);
+  await page.goto(base + '#/a/gone-today');
+  await page.waitForSelector('.notice-removed');
+  check(/已经从网站数据中彻底移除/.test(await textOf(page, '.notice-removed')) && await page.locator('.notice-removed .restore-btn').count() === 0,
+    'a removed article the data no longer has: says it is gone from the site data, nothing to restore');
+
+  // --- with a token, a removal syncs by itself once the 「撤销」 toast is gone, without a toast of its own
+  await page.goto(base + '#/a/' + Z);
+  await page.waitForSelector('.reader .remove-btn');
+  await page.evaluate(() => {
+    const el = document.getElementById('toast');
+    window.__toasts = [];
+    new MutationObserver(() => window.__toasts.push(el.hidden ? '' : el.textContent)).observe(el, { childList: true, subtree: true, attributes: true });
+  });
+  const putsZ = putCount;
+  await page.click('.reader .remove-btn');
+  await page.click('.modal-confirm .confirm-ok');
+  await page.waitForSelector('.toc-item');
+  check(await badge() === '1' && putCount === putsZ, 'right after the removal: pending (badge 1), nothing sent while 「撤销」 is offered');
+  const zPut = await waitFor(() => (putCount > putsZ ? remote().removed[Z] : null), 15000);
+  await page.waitForFunction(() => document.querySelector('.masthead [data-action="sync"] .badge').hidden);
+  const toasts = await page.evaluate(() => window.__toasts);
+  check(zPut && zPut.on === true && (await ls('bs.remq', '[]')).length === 0 && toasts.length > 0 && toasts.every((x) => !/同步/.test(x)),
+    'then it syncs by itself (removed[id].on === true, nothing pending) without a toast of its own');
+
+  // --- settings: 「已删除的文章（N）」 lists what the data still has, each with 「恢复」
+  await page.click('.masthead [data-action="settings"]');
+  await page.waitForSelector('.modal-card .set-removed');
+  const s7 = await page.evaluate(() => ({
+    head: document.querySelector('.set-removed h3').textContent,
+    rows: Array.prototype.map.call(document.querySelectorAll('.set-removed .removed-row'), (r) =>
+      [r.getAttribute('data-id'), r.querySelector('.removed-title').textContent, r.querySelector('.removed-date').textContent, r.querySelector('button').textContent])
+  }));
+  check(s7.head === '已删除的文章（2）' && s7.rows.length === 2 && s7.rows[0][0] === Z && s7.rows[1][0] === Y &&
+    s7.rows.every((r) => r[1] && /^\d+月\d+日$/.test(r[2]) && r[3] === '恢复'),
+    'settings list 「已删除的文章（2）」: title + date + 恢复, newest first (an id the data lacks is not listed): ' + JSON.stringify(s7.rows.map((r) => r[0] + ' ' + r[2])));
+  await page.click('.set-removed .removed-row[data-id="' + Y + '"] button');
+  check(await page.locator('.set-removed .removed-row').count() === 1 && (await textOf(page, '.set-removed h3')) === '已删除的文章（1）',
+    '「恢复」 in the list takes it off the list');
+  await page.click('.modal-close');
+  await page.waitForSelector('.toc-item[data-id="' + Y + '"]');
+  const yBack = await waitFor(() => { const r = remote().removed[Y]; return r && r.on === false ? r : null; }, 8000);
+  check(!!yBack && (await homeIds()).length === 6, 'and it is back on 今日精选; the restore syncs as on:false');
+
+  // --- source.read: how much of the source the writer read
+  await page.goto(base + '#/a/' + PAGES_ID);
+  await page.waitForSelector('.reader-title');
+  const r8 = await page.evaluate(() => Array.prototype.map.call(document.querySelectorAll('.source .read-note'), (e) => e.closest('.source').className + ':' + e.textContent));
+  check(JSON.stringify(r8) === JSON.stringify(['source source-top:已通读正文 12 页（不含参考文献和附录）', 'source source-bottom:已通读正文 12 页（不含参考文献和附录）']),
+    'source.read with pages: 「已通读正文 12 页（不含参考文献和附录）」 in the source blocks');
+  await page.click('.reading-bar .mini');
+  await page.waitForFunction(() => document.documentElement.lang === 'en');
+  check((await textOf(page, '.source-top .read-note')) === 'Read in full: 12 pages of main text (references and appendix excluded)' &&
+    (await textOf(page, '.reader .remove-btn')) === 'Remove from site', 'EN: "Read in full: 12 pages of main text (references and appendix excluded)", "Remove from site"');
+  await page.click('.reading-bar .mini');
+  await page.waitForFunction(() => document.documentElement.lang === 'zh-CN');
+  await page.goto(base + '#/a/' + CHARS_ID);
+  await page.waitForSelector('.reader-title');
+  check((await textOf(page, '.source-top .read-note')) === '已通读全文（约 45 千字）', 'pages null: 「已通读全文（约 45 千字）」 (chars / 1000, rounded)');
+  await page.goto(base + '#/a/' + ABSTRACT_ID);
+  await page.waitForSelector('.reader-title');
+  check(await page.locator('.read-note').count() === 0 && /本文依据摘要与元数据撰写，未读取全文/.test(await textOf(page, '.source-top')),
+    'an older article without source.read keeps the abstract-only notice');
+
+  check(errors.join('\n').indexOf('TESTTOKEN') === -1, 'token never printed to the console');
+  const appErrors = errors.filter((e) => !/Failed to load resource: the server responded with a status of (404|409)/.test(e));
+  check(appErrors.length === 0, 'no app errors' + (appErrors.length ? ': ' + appErrors.join(' | ') : ''));
+  await ctx.close();
+}
+
 (async () => {
   const server = await startServer();
   console.log('serving ' + server.base);
@@ -854,6 +1128,7 @@ async function phaseF(browser, base) {
     await phaseD(browser);
     await phaseE(browser, server.base);
     await phaseF(browser, server.base);
+    await phaseG(browser, server.base);
     if (WANT_SHOTS) { await screenshots(browser, server.base); }
     await phaseB(a, server);
   } catch (e) {

@@ -9,6 +9,8 @@
  *   bs.votes {id: {vote, ts, tags, note, event, synced}}   (UI state of 👍/👎 per article)
  *   bs.queue [feedback events not yet synced]
  *   bs.favq  [favorite on/off changes not yet synced]   bs.favInit "1" once older favorites were queued
+ *   bs.removed {id: {on: true, ts, title, topic, date}}   (articles removed from the site on this device)
+ *   bs.remq  [removal on/off changes not yet synced]
  *   bs.gh    {owner, repo, branch, path, token}   (token never leaves the device except to api.github.com)
  *   bs.lastSync ISO time of the last successful sync
  */
@@ -23,7 +25,7 @@
   var KEYS = {
     lang: 'bs.lang', depth: 'bs.depth', theme: 'bs.theme', font: 'bs.font', filter: 'bs.filter',
     read: 'bs.read', fav: 'bs.fav', votes: 'bs.votes', queue: 'bs.queue', gh: 'bs.gh', lastSync: 'bs.lastSync',
-    favq: 'bs.favq', favInit: 'bs.favInit', extra: 'bs.extra'
+    favq: 'bs.favq', favInit: 'bs.favInit', extra: 'bs.extra', removed: 'bs.removed', remq: 'bs.remq'
   };
   var FONT_MIN = 14, FONT_MAX = 24, FONT_DEFAULT = 17;
   var FB_TAGS = [
@@ -101,7 +103,14 @@
       setData: '本机数据', pendingCount: '待同步反馈', lastSync: '上次同步', never: '从未', dataUpdated: '内容更新于',
       offlineBuild: '离线版本', clearRead: '清除已读标记', clearReadConfirm: '确定清除所有已读标记吗？', readCleared: '已清除已读标记',
       close: '关闭', colophon: '两站之间 · 离线可读 · 内容更新于 {d}', colophonSample: '（当前为示例内容）',
-      favAdded: '已收藏', favRemoved: '已取消收藏', unknownError: '出了点问题'
+      favAdded: '已收藏', favRemoved: '已取消收藏', unknownError: '出了点问题',
+      removeBtn: '删除这篇', removeTitle: '从网站上删掉这篇？',
+      removeBody: '删除后，它不会再出现在首页、往期和收藏里。同步后，下一次自动运行会把它从网站数据中彻底移除，以后也不会再选到它。',
+      removeOk: '删除', cancel: '取消', removedToast: '已删除', undo: '撤销', restore: '恢复', restoredToast: '已恢复',
+      removedTitle: '这篇已从网站删除', removedBody: '恢复后，它会回到首页、往期和收藏里。',
+      removedGone: '它已经从网站数据中彻底移除了。', removedList: '已删除的文章（{n}）',
+      remSynced: '删除已同步', remHidden: '已隐藏另一台设备删除的 {n} 篇',
+      readPages: '已通读正文 {n} 页（不含参考文献和附录）', readChars: '已通读全文（约 {n} 千字）'
     },
     en: {
       brand: 'Between Stations', brandSub: '两站之间', skip: 'Skip to content', tools: 'Tools', filterLabel: 'Filter by topic',
@@ -163,7 +172,14 @@
       setData: 'On this device', pendingCount: 'Feedback waiting to sync', lastSync: 'Last sync', never: 'never', dataUpdated: 'Content updated',
       offlineBuild: 'Offline build', clearRead: 'Clear read marks', clearReadConfirm: 'Clear all read marks?', readCleared: 'Read marks cleared',
       close: 'Close', colophon: 'Between Stations · works offline · updated {d}', colophonSample: ' (sample content)',
-      favAdded: 'Saved to favorites', favRemoved: 'Removed from favorites', unknownError: 'Something went wrong'
+      favAdded: 'Saved to favorites', favRemoved: 'Removed from favorites', unknownError: 'Something went wrong',
+      removeBtn: 'Remove from site', removeTitle: 'Remove this article from the site?',
+      removeBody: 'Once removed, it no longer shows on the home page, in the archive or in your favorites. After you sync, the next automatic run deletes it from the site data for good, and it will never be picked again.',
+      removeOk: 'Remove', cancel: 'Cancel', removedToast: 'Removed', undo: 'Undo', restore: 'Restore', restoredToast: 'Restored',
+      removedTitle: 'This article was removed from the site', removedBody: 'Restore it to bring it back to the home page, the archive and your favorites.',
+      removedGone: 'It is already gone from the site data.', removedList: 'Removed articles ({n})',
+      remSynced: 'Removals synced', remHidden: 'Hid {n} removed on another device',
+      readPages: 'Read in full: {n} page{pl} of main text (references and appendix excluded)', readChars: 'Read in full (about {n} thousand characters)'
     }
   };
 
@@ -204,8 +220,8 @@
     theme: (function (v) { return v === 'light' || v === 'dark' ? v : 'auto'; })(store.get(KEYS.theme, 'auto')),
     font: clampFont(store.get(KEYS.font, FONT_DEFAULT)),
     filter: (function (v) { return v === 'stat' || v === 'econ' || v === 'llm' ? v : 'all'; })(store.get(KEYS.filter, 'all')),
-    index: null, byId: {}, cat: {}, shards: {}, shardLoads: {},
-    route: { name: 'home' }, routeKey: null, current: null, drafts: {}, syncing: false, modal: null,
+    index: null, raw: null, hidden: {}, byId: {}, cat: {}, shards: {}, shardLoads: {},
+    route: { name: 'home' }, routeKey: null, lastList: '#/', current: null, drafts: {}, syncing: false, modal: null,
     swReg: null, warmGen: 0, build: null, archiveLimit: 0, extraBusy: false
   };
   var scrollMem = {};
@@ -325,14 +341,15 @@
   // so they survive a cleared browser or a new phone.
   function getFavQueue() { var q = store.getJSON(KEYS.favq, []); return Object.prototype.toString.call(q) === '[object Array]' ? q : []; }
   function setFavQueue(q) { store.setJSON(KEYS.favq, q); updateSyncBadge(); }
-  function favEvent(id, on, ts) {
+  // One change of a last-writer-wins map entry (favorites, removed articles), with what the repo needs to read it.
+  function entryEvent(id, on, ts) {
     var c = S.cat[id] || S.byId[id] || {};
     var title = c.title_zh || (c.zh && c.zh.title) || c.title_en || (c.en && c.en.title) || '';
     return { id: id, on: on, ts: ts || nowISO(), title: title, topic: c.topic || null, date: c.date || null };
   }
   function queueFav(id, on) {
     var q = getFavQueue().filter(function (e) { return e.id !== id; });
-    q.push(favEvent(id, on));
+    q.push(entryEvent(id, on));
     setFavQueue(q);
   }
   // Favorites saved before they were synced: queue them once, so the next sync uploads them.
@@ -341,7 +358,7 @@
     var m = favMap(), q = getFavQueue(), queued = {};
     q.forEach(function (e) { queued[e.id] = true; });
     Object.keys(m).forEach(function (id) {
-      if (!queued[id]) { q.push(favEvent(id, true, new Date(Number(m[id]) || Date.now()).toISOString())); }
+      if (!queued[id]) { q.push(entryEvent(id, true, new Date(Number(m[id]) || Date.now()).toISOString())); }
     });
     store.setJSON(KEYS.favq, q);
     store.set(KEYS.favInit, '1');
@@ -378,6 +395,71 @@
     btn.setAttribute('aria-label', on ? t('unfav') : t('fav'));
     btn.setAttribute('title', on ? t('unfav') : t('fav'));
   }
+
+  // Removed articles (「删除这篇」) travel to feedback.json like favorites, as a last-writer-wins map
+  // removed: {id: {on, ts, title, topic, date}} (see syncNow). Once a pipeline run sees on:true it deletes the
+  // article from the site data for good, so the map can name ids that the data no longer has.
+  // bs.removed holds this device's on:true entries, bs.remq the changes waiting to sync.
+  function removedMap() {
+    var m = store.getJSON(KEYS.removed, {});
+    return m && typeof m === 'object' && Object.prototype.toString.call(m) !== '[object Array]' ? m : {};
+  }
+  function getRemQueue() { var q = store.getJSON(KEYS.remq, []); return Object.prototype.toString.call(q) === '[object Array]' ? q : []; }
+  function setRemQueue(q) { store.setJSON(KEYS.remq, q); updateSyncBadge(); }
+  function isRemoved(id) { return !!S.hidden[id]; }
+  function inData(id) { return !!(S.cat[id] || S.byId[id]); }
+  // An entry is worth keeping while its article is in the site data, or newer than this device's copy of it
+  // (removed on another device before the data got here).
+  function keepRemoved(id, date) {
+    if (!S.raw || inData(id)) { return true; }
+    var eds = S.raw.editions || [], latest = S.raw.latest_date || (eds[0] && eds[0].date) || '';
+    return !!date && String(date) >= String(latest);
+  }
+  // Hide (on) or restore (off) an article on this device, and queue the change for feedback.json.
+  function setRemoved(id, on) {
+    var m = removedMap(), prev = m[id], q = getRemQueue(), last = prev ? Date.parse(prev.ts) || 0 : 0;
+    q.forEach(function (e) { if (e.id === id) { last = Math.max(last, Date.parse(e.ts) || 0); } });
+    var ev = entryEvent(id, on, new Date(Math.max(Date.now(), last + 1)).toISOString());   // newer than the last change
+    if (prev && !ev.title) { ev.title = prev.title || ''; ev.topic = ev.topic || prev.topic || null; ev.date = ev.date || prev.date || null; }
+    if (on) { m[id] = { on: true, ts: ev.ts, title: ev.title, topic: ev.topic, date: ev.date }; } else { delete m[id]; }
+    store.setJSON(KEYS.removed, m);
+    setRemQueue(q.filter(function (e) { return e.id !== id; }).concat([ev]));
+    refreshVisible();
+  }
+  // Apply the merged removed map from feedback.json; a change still waiting to sync wins. Returns how many
+  // articles it hid here, and whether anything changed.
+  function applyRemoteRemoved(rems, pending) {
+    var m = removedMap(), waiting = {}, hid = 0, changed = false;
+    pending.forEach(function (e) { waiting[e.id] = true; });
+    Object.keys(rems || {}).forEach(function (id) {
+      var r = rems[id], cur = m[id];
+      if (!r || typeof r !== 'object' || waiting[id]) { return; }
+      if (cur && String(cur.ts || '') > String(r.ts || '')) { return; }
+      if (r.on && !cur && keepRemoved(id, r.date)) {
+        m[id] = { on: true, ts: String(r.ts || ''), title: r.title || '', topic: r.topic || null, date: r.date || null };
+        if (inData(id)) { hid++; }
+        changed = true;
+      } else if (!r.on && cur) {
+        delete m[id];
+        changed = true;
+      }
+    });
+    if (changed) { store.setJSON(KEYS.removed, m); refreshVisible(); }
+    return { hidden: hid, changed: changed };
+  }
+  // Drop what this device no longer needs: synced entries whose article is gone from the site data.
+  function pruneRemoved() {
+    if (!S.raw) { return false; }
+    var m = removedMap(), waiting = {}, changed = false;
+    getRemQueue().forEach(function (e) { waiting[e.id] = true; });
+    Object.keys(m).forEach(function (id) {
+      var r = m[id];
+      if (waiting[id]) { return; }
+      if (!r || typeof r !== 'object' || !r.on || !keepRemoved(id, r.date)) { delete m[id]; changed = true; }
+    });
+    if (changed) { store.setJSON(KEYS.removed, m); }
+    return changed;
+  }
   function getQueue() { var q = store.getJSON(KEYS.queue, []); return Object.prototype.toString.call(q) === '[object Array]' ? q : []; }
   function setQueue(q) { store.setJSON(KEYS.queue, q); updateSyncBadge(); }
   function getVotes() { var v = store.getJSON(KEYS.votes, {}); return v && typeof v === 'object' ? v : {}; }
@@ -403,8 +485,11 @@
 
   // ------------------------------------------------------------------ data
 
+  // S.raw is articles.json as loaded; S.cat / S.byId look up every article in it by id (a removed one too, so
+  // it can still be named, shown as removed and restored). S.index is what the lists iterate: S.raw without
+  // the articles removed on this device (see refreshVisible).
   function setIndex(idx) {
-    S.index = idx;
+    S.raw = idx;
     S.cat = {};
     S.byId = {};
     S.shards = {};
@@ -413,6 +498,36 @@
     for (i = 0; i < (idx.catalog || []).length; i++) { S.cat[idx.catalog[i].id] = idx.catalog[i]; }
     for (i = 0; i < (idx.articles || []).length; i++) { S.byId[idx.articles[i].id] = idx.articles[i]; }
     for (i = 0; i < (idx.shards || []).length; i++) { S.shards[idx.shards[i].key || idx.shards[i].month] = idx.shards[i]; }
+    pruneRemoved();
+    refreshVisible();
+  }
+
+  // Rebuild S.index from S.raw without the removed articles: home, archive and its counts, favorites, the topic
+  // filters, the random draw and 「再来一篇」 all read it. A day whose articles were all removed goes too, as it
+  // will from the data once the pipeline has deleted them.
+  function refreshVisible() {
+    var m = removedMap(), hidden = {}, any = false;
+    Object.keys(m).forEach(function (id) { if (m[id] && m[id].on) { hidden[id] = true; any = true; } });
+    S.hidden = hidden;
+    var raw = S.raw;
+    if (!raw) { return; }
+    if (!any) { S.index = raw; return; }
+    var view = {}, k;
+    for (k in raw) { if (raw.hasOwnProperty(k)) { view[k] = raw[k]; } }
+    var keep = function (x) { return !!x && !hidden[x.id]; };
+    view.catalog = (raw.catalog || []).filter(keep);
+    view.articles = (raw.articles || []).filter(keep);
+    view.editions = [];
+    (raw.editions || []).forEach(function (e) {
+      var ids = (e.ids || []).filter(function (id) { return !hidden[id]; });
+      if (ids.length === (e.ids || []).length) { view.editions.push(e); return; }
+      if (!ids.length) { return; }
+      var c = {};
+      for (var j in e) { if (e.hasOwnProperty(j)) { c[j] = e[j]; } }
+      c.ids = ids;
+      view.editions.push(c);
+    });
+    S.index = view;
   }
 
   function loadIndex() {
@@ -530,7 +645,7 @@
   }
 
   function updateSyncBadge() {
-    var n = getQueue().length + getFavQueue().length;
+    var n = getQueue().length + getFavQueue().length + getRemQueue().length;
     $all('[data-action="sync"] .badge').forEach(function (b) {
       b.textContent = String(n);
       if (n > 0) { b.removeAttribute('hidden'); } else { b.setAttribute('hidden', ''); }
@@ -673,7 +788,7 @@
   }
 
   function favoriteEntries(fm) {
-    var ids = Object.keys(fm).filter(function (id) { return !!S.cat[id]; });
+    var ids = Object.keys(fm).filter(function (id) { return !!S.cat[id] && !isRemoved(id); });
     ids.sort(function (x, y) { return fm[y] - fm[x]; });
     return ids.map(function (id) { return S.cat[id]; });
   }
@@ -804,8 +919,20 @@
     }
     if (where === 'top') { actions.appendChild(favToggle(a.id, 'text')); }
     if (actions.firstChild) { box.appendChild(actions); }
+    var read = readNote(s.read);
     if (a.evidence === 'abstract') { box.appendChild(h('p', { class: 'evidence' }, t('evidenceAbstract'))); }
+    else if (read) { box.appendChild(h('p', { class: 'evidence read-note' }, read)); }
     return box;
+  }
+
+  // How much of the source the writer read: source.read = {pages: int|null, chars, sections}, on articles
+  // written since the full-text reader (older ones have none and show what they always did).
+  function readNote(r) {
+    if (!r || typeof r !== 'object') { return ''; }
+    var pages = r.pages == null ? NaN : Number(r.pages), chars = Number(r.chars);
+    if (isFinite(pages) && pages >= 1) { pages = Math.round(pages); return t('readPages', { n: pages, pl: pages === 1 ? '' : 's' }); }
+    if (isFinite(chars) && chars > 0) { return t('readChars', { n: Math.max(1, Math.round(chars / 1000)) }); }
+    return '';
   }
 
   function readingBar(a) {
@@ -978,6 +1105,61 @@
       h('a', { class: 'btn', href: '#/' }, t('back')));
   }
 
+  // 「删除这篇」 ---------------------------------------------------
+
+  var REMOVE_UNDO_MS = 6000;      // the 「撤销」 toast; a configured token syncs once it has gone
+
+  function removeLine(a) {
+    return h('p', { class: 'remove-line' },
+      h('button', { type: 'button', class: 'btn remove-btn', onclick: function () { confirmRemove(a); } }, t('removeBtn')));
+  }
+
+  function confirmRemove(a) {
+    var id = a.id;
+    openConfirm({
+      title: t('removeTitle'), what: titleOf(a), body: t('removeBody'), ok: t('removeOk'), cancel: t('cancel'),
+      onOk: function () { removeArticle(id); }
+    });
+  }
+
+  // Hide it everywhere at once, then leave it for the list it was opened from (its history entry goes too).
+  function removeArticle(id) {
+    setRemoved(id, true);
+    toast(t('removedToast'), { action: t('undo'), ms: REMOVE_UNDO_MS, onAction: function () { restoreArticle(id); } });
+    scheduleAutoSync(REMOVE_UNDO_MS + 1500);
+    if (S.route.name === 'article') {
+      var back = S.lastList || '#/';
+      try { location.replace(back); } catch (e) { location.hash = back; }
+    } else {
+      rerenderLists();
+    }
+  }
+
+  function restoreArticle(id) {
+    setRemoved(id, false);
+    toast(t('restoredToast'), { ms: 1800 });
+    scheduleAutoSync(1500);
+    if (S.route.name === 'article') { if (S.route.id === id) { viewArticle(id); } }
+    else { rerenderLists(); }
+  }
+
+  function rerenderLists() {
+    var rn = S.route && S.route.name;
+    if (rn === 'home' || rn === 'archive' || rn === 'favorites') { renderRoute({ keepScroll: true, restore: false }); }
+  }
+
+  // A link to a removed article: say so; offer to restore it while the site data still has it.
+  function removedNotice(id) {
+    var c = S.byId[id] || S.cat[id] || null;
+    return h('div', { class: 'notice notice-removed', 'data-id': id },
+      h('h2', null, t('removedTitle')),
+      c ? h('p', { class: 'removed-what' }, titleOf(c)) : null,
+      h('p', null, c ? t('removedBody') : t('removedGone')),
+      h('div', { class: 'notice-actions' },
+        c ? h('button', { type: 'button', class: 'btn btn-primary restore-btn', onclick: function () { restoreArticle(id); } }, t('restore')) : null,
+        h('a', { class: 'btn', href: '#/' }, t('backHome'))));
+  }
+
   function buildArticle(a) {
     var wrap = h('article', { class: 'reader', 'data-id': a.id, lang: S.lang === 'en' ? 'en' : 'zh-CN' });
     wrap.appendChild(h('a', { class: 'back-link', href: '#/' }, '← ' + t('back')));
@@ -998,6 +1180,7 @@
     wrap.appendChild(sourceBlock(a, 'bottom'));
     wrap.appendChild(feedbackBlock(a));
     wrap.appendChild(articleNav(a));
+    wrap.appendChild(removeLine(a));
     return wrap;
   }
 
@@ -1006,6 +1189,12 @@
     clearExtraIfOpened(id);
     var token = {};
     S.articleToken = token;
+    if (isRemoved(id)) {      // needs no article body: works offline, and once the data has dropped it
+      S.current = null;
+      mount(removedNotice(id));
+      if (!opts.keepView) { window.scrollTo(0, 0); }
+      return;
+    }
     if (!opts.keepView) { mount(h('div', { class: 'skeleton' }, t('loading'))); }
     getArticle(id).then(function (a) {
       if (S.articleToken !== token) { return; }
@@ -1232,22 +1421,44 @@
     $all('[data-action="sync"]').forEach(function (b) { b.disabled = !!busy; b.setAttribute('aria-busy', busy ? 'true' : 'false'); });
   }
 
-  function syncNow() {
-    if (S.syncing) { return; }
+  // A map from feedback.json ({id: {on, ts, ...}}), or a new one when the file has none (or a broken one).
+  function asMap(x) { return x && typeof x === 'object' && Object.prototype.toString.call(x) !== '[object Array]' ? x : {}; }
+  // Merge queued on/off changes into such a map: last writer wins per article, other ids (another device's) stay.
+  function mergeEntries(map, changes) {
+    var n = 0;
+    changes.forEach(function (e) {
+      var cur = map[e.id];
+      if (!cur || String(cur.ts || '') < String(e.ts)) {
+        map[e.id] = { on: !!e.on, ts: e.ts, title: e.title || '', topic: e.topic || null, date: e.date || null };
+        n++;
+      }
+    });
+    return n;
+  }
+
+  function syncNow() { runSync(false); }
+
+  // auto: the quiet sync that follows a removal or a restore when a token is configured. It shows no toast (the
+  // 「撤销」 one may still be up) and leaves 👍/👎 feedback for 同步偏好, as its tags and note may still change.
+  function runSync(auto) {
+    if (S.syncing) { if (auto) { scheduleAutoSync(4000); } return; }
     var cfg = ghConfig();
-    if (!cfg.owner || !cfg.repo || !cfg.token) { toast(t('needSetup')); openSettings(); return; }
-    if (navigator.onLine === false) { toast(t('offlineNow'), { ms: 5000 }); return; }
-    // Runs even with nothing queued: it then only pulls favorites saved from another device.
-    var q = getQueue(), fq = getFavQueue();
+    if (!cfg.owner || !cfg.repo || !cfg.token) { if (!auto) { toast(t('needSetup')); openSettings(); } return; }
+    if (navigator.onLine === false) { if (!auto) { toast(t('offlineNow'), { ms: 5000 }); } return; }
+    // Runs even with nothing queued: it then only pulls favorites and removals saved from another device.
+    var q = auto ? [] : getQueue(), fq = getFavQueue(), rq = getRemQueue();
     S.syncing = true;
     setSyncBusy(true);
-    toast(t('syncing'), { ms: 30000 });
+    if (!auto) { toast(t('syncing'), { ms: 30000 }); }
     var sent = JSON.parse(JSON.stringify(q));
     var sentById = {};
     sent.forEach(function (e) { sentById[e.id] = JSON.stringify(e); });
     var favSent = JSON.parse(JSON.stringify(fq));
     var favSentKey = {};
     favSent.forEach(function (e) { favSentKey[e.id + '|' + e.ts + '|' + e.on] = true; });
+    var remSent = JSON.parse(JSON.stringify(rq));
+    var remSentKey = {};
+    remSent.forEach(function (e) { remSentKey[e.id + '|' + e.ts + '|' + e.on] = true; });
 
     function attempt(n) {
       return ghGetFile(cfg).then(function (res) {
@@ -1255,25 +1466,18 @@
         var have = {};
         data.events.forEach(function (e) { if (e && e.id) { have[e.id] = true; } });
         var add = sent.filter(function (e) { return !have[e.id]; });
-        // Favorites: last writer wins per article.
-        var favs = data.favorites && typeof data.favorites === 'object' && Object.prototype.toString.call(data.favorites) !== '[object Array]'
-          ? data.favorites : {};
-        var favChanged = 0;
-        favSent.forEach(function (e) {
-          var cur = favs[e.id];
-          if (!cur || String(cur.ts || '') < String(e.ts)) {
-            favs[e.id] = { on: !!e.on, ts: e.ts, title: e.title || '', topic: e.topic || null, date: e.date || null };
-            favChanged++;
-          }
-        });
-        var result = { added: add.length, favChanged: favChanged, favs: favs };
-        if (!add.length && !favChanged) { return result; }
+        var favs = asMap(data.favorites), rems = asMap(data.removed);
+        var favChanged = mergeEntries(favs, favSent), remChanged = mergeEntries(rems, remSent);
+        var result = { added: add.length, favChanged: favChanged, favs: favs, remChanged: remChanged, rems: rems };
+        if (!add.length && !favChanged && !remChanged) { return result; }
         data.schema = data.schema || 1;
         data.events = data.events.concat(add).sort(byTs);
         if (favChanged || data.favorites) { data.favorites = favs; }
+        if (remChanged || data.removed) { data.removed = rems; }
         var what = [];
         if (add.length) { what.push('+' + add.length + ' feedback'); }
         if (favChanged) { what.push(favChanged + ' favorite' + (favChanged > 1 ? 's' : '')); }
+        if (remChanged) { what.push(remChanged + ' removal' + (remChanged > 1 ? 's' : '')); }
         return ghPutFile(cfg, data, res.sha, 'feedback: ' + what.join(', ') + ' from reader').then(function () { return result; });
       }).catch(function (e) {
         if (e && (e.status === 409 || e.status === 422) && n < 3) { return attempt(n + 1); }
@@ -1294,21 +1498,46 @@
       var favRest = getFavQueue().filter(function (e) { return !favSentKey[e.id + '|' + e.ts + '|' + e.on]; });
       setFavQueue(favRest);
       var restored = applyRemoteFavorites(r.favs, favRest);
+      var remRest = getRemQueue().filter(function (e) { return !remSentKey[e.id + '|' + e.ts + '|' + e.on]; });
+      setRemQueue(remRest);
+      var pulled = applyRemoteRemoved(r.rems, remRest);
+      if (pruneRemoved()) { refreshVisible(); }
       store.set(KEYS.lastSync, nowISO());
-      var msgs = [];
-      if (r.added) { msgs.push(t('syncOk', { n: r.added })); }
-      if (restored) { msgs.push(t('favRestored', { n: restored })); }
-      else if (r.favChanged) { msgs.push(t('favSynced')); }
-      toast(msgs.length ? msgs.join(' · ') : t('syncAlready'));
-      refreshFeedbackUI();
-      if (restored && (S.route.name === 'home' || S.route.name === 'favorites')) { renderRoute({ keepScroll: true, restore: false }); }
+      if (!auto) {
+        var msgs = [];
+        if (r.added) { msgs.push(t('syncOk', { n: r.added })); }
+        if (restored) { msgs.push(t('favRestored', { n: restored })); }
+        else if (r.favChanged) { msgs.push(t('favSynced')); }
+        if (r.remChanged) { msgs.push(t('remSynced')); }
+        if (pulled.hidden) { msgs.push(t('remHidden', { n: pulled.hidden })); }
+        toast(msgs.length ? msgs.join(' · ') : t('syncAlready'));
+        refreshFeedbackUI();
+      }
+      var rn = S.route.name;
+      if ((restored && (rn === 'home' || rn === 'favorites')) || (pulled.changed && rn !== 'article')) {
+        renderRoute({ keepScroll: true, restore: false });
+      }
     }).catch(function (e) {
-      toast(syncErrorMessage(e), { ms: 7000 });
+      if (!auto) { toast(syncErrorMessage(e), { ms: 7000 }); }
     }).then(function () {
       S.syncing = false;
       setSyncBusy(false);
       updateSyncBadge();
     });
+  }
+
+  // A removal or a restore syncs by itself shortly after when a token is configured. Offline it waits for the
+  // 'online' event; without a token it stays queued (the badge counts it) until 同步偏好.
+  var autoSyncTimer = null;
+  function scheduleAutoSync(ms) {
+    var cfg = ghConfig();
+    if (!cfg.owner || !cfg.repo || !cfg.token) { return; }
+    clearTimeout(autoSyncTimer);
+    autoSyncTimer = setTimeout(autoSync, ms);
+  }
+  function autoSync() {
+    autoSyncTimer = null;
+    if (getRemQueue().length && navigator.onLine !== false) { runSync(true); }
   }
 
   function refreshFeedbackUI() {
@@ -1334,6 +1563,38 @@
     if (back && back.focus && document.body.contains(back)) { try { back.focus(); } catch (e) { /* ignore */ } }
   }
   function modalKeys(ev) { if (ev.key === 'Escape' || ev.key === 'Esc') { closeModal(); } }
+  // Show a modal card (settings, a confirmation): a tap on the scrim or Escape closes it.
+  function presentModal(card, attrs, focusEl) {
+    var modal = h('div', attrs, card);
+    modal.addEventListener('click', function (ev) { if (ev.target === modal) { closeModal(); } });
+    document.addEventListener('keydown', modalKeys);
+    document.body.appendChild(modal);
+    S.modal = modal;
+    setTimeout(function () { try { (focusEl || card.querySelector('.modal-close')).focus(); } catch (e) { /* ignore */ } }, 30);
+  }
+
+  // o: {title, what, body, ok, cancel, onOk}. The confirming button is styled as a danger; focus starts on cancel.
+  function openConfirm(o) {
+    closeModal();
+    S.modalReturn = document.activeElement;
+    var cancel = h('button', { type: 'button', class: 'btn confirm-cancel', onclick: closeModal }, o.cancel);
+    var ok = h('button', {
+      type: 'button', class: 'btn btn-danger confirm-ok', onclick: function () {
+        closeModal();
+        try { o.onOk(); } catch (e) { if (window.console && console.warn) { console.warn('[between-stations]', e); } }
+      }
+    }, o.ok);
+    var card = h('div', { class: 'modal-card modal-confirm' },
+      h('div', { class: 'modal-head' },
+        h('h2', { id: 'confirm-title' }, o.title),
+        h('button', { type: 'button', class: 'modal-close', 'aria-label': t('close'), onclick: closeModal }, '×')),
+      o.what ? h('p', { class: 'confirm-what' }, o.what) : null,
+      h('p', { class: 'confirm-body', id: 'confirm-body' }, o.body),
+      h('div', { class: 'set-actions confirm-actions' }, ok, cancel));
+    presentModal(card, {
+      class: 'modal', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'confirm-title', 'aria-describedby': 'confirm-body'
+    }, cancel);
+  }
 
   function field(label, input) { return h('label', { class: 'field' }, h('span', { class: 'field-label' }, label), input); }
   function textInput(value, extra) {
@@ -1381,11 +1642,14 @@
       return j && Object.prototype.toString.call(j.workflow_runs) === '[object Array]' ? j.workflow_runs : [];
     });
   }
-  // Articles written by the run this page started (the pipeline stamps extra.run with the run id).
+  // Articles written by the run this page started (the pipeline stamps extra.run with the run id). Every one that
+  // arrived, removed or not: the block lists only those not removed.
   function extraArticles(x) {
-    if (!x || !x.run || !S.index) { return []; }
-    return (S.index.catalog || []).filter(function (c) { return c.extra && String(c.extra.run) === String(x.run); });
+    var idx = S.raw || S.index;
+    if (!x || !x.run || !idx) { return []; }
+    return (idx.catalog || []).filter(function (c) { return c.extra && String(c.extra.run) === String(x.run); });
   }
+  function notRemoved(c) { return !isRemoved(c.id); }
   function extraTopicLabel(tp) {
     if (tp === 'classic') { return t('extraClassicIn'); }
     if (tp === 'any' || !TOPIC_NAMES[tp]) { return ''; }
@@ -1415,14 +1679,16 @@
       return box;
     }
     if (x && x.state === 'done') {
-      var got = extraArticles(x), rm = readMap();
-      if (got.length) {
+      var got = extraArticles(x), shown = got.filter(notRemoved), rm = readMap();
+      if (shown.length) {
         box.appendChild(h('p', { class: 'extra-status' }, t('extraReady')));
-        got.forEach(function (c) {
+        shown.forEach(function (c) {
           var r = row(c, rm);
           r.addEventListener('click', function () { setExtra(null); });
           box.appendChild(r);
         });
+      } else if (got.length) {      // it arrived and was removed (on another device) before it was opened
+        box.appendChild(h('p', { class: 'extra-help' }, t('extraHelp')));
       } else {
         box.appendChild(h('p', { class: 'extra-status' }, h('span', { class: 'extra-spin', 'aria-hidden': 'true' }), t('extraLoading')));
       }
@@ -1675,7 +1941,7 @@
   function announceExtra() {
     var x = getExtra();
     if (!x || x.state !== 'done' || x.announced) { return; }
-    var got = extraArticles(x);
+    var got = extraArticles(x).filter(notRemoved);
     if (!got.length) { return; }
     x.announced = true;
     setExtra(x);
@@ -1816,14 +2082,33 @@
             type: 'button', class: 'btn btn-danger', onclick: function () {
               if (window.confirm(t('clearReadConfirm'))) { store.del(KEYS.read); toast(t('readCleared')); renderRoute({ restore: true }); }
             }
-          }, t('clearRead'))))
+          }, t('clearRead')))),
+      removedSection()
     );
-    var modal = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'set-title' }, card);
-    modal.addEventListener('click', function (ev) { if (ev.target === modal) { closeModal(); } });
-    document.addEventListener('keydown', modalKeys);
-    document.body.appendChild(modal);
-    S.modal = modal;
-    setTimeout(function () { try { card.querySelector('.modal-close').focus(); } catch (e) { /* ignore */ } }, 30);
+    presentModal(card, { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'set-title' });
+  }
+
+  // 「已删除的文章（N）」: the removed articles the site data still has, newest removal first, each with 「恢复」.
+  function removedSection() {
+    var m = removedMap();
+    var ids = Object.keys(m).filter(function (id) { return m[id] && m[id].on && inData(id); });
+    if (!ids.length) { return null; }
+    ids.sort(function (x, y) { var a = String(m[x].ts || ''), b = String(m[y].ts || ''); return a < b ? 1 : (a > b ? -1 : 0); });
+    var sec = h('section', { class: 'set-section set-removed' }, h('h3', null, t('removedList', { n: ids.length })));
+    ids.forEach(function (id) {
+      var c = S.cat[id] || S.byId[id];
+      sec.appendChild(h('div', { class: 'removed-row', 'data-id': id },
+        h('span', { class: 'removed-title' }, titleOf(c) || m[id].title || id),
+        h('span', { class: 'removed-date' }, fmtDateShort(c.date || m[id].date)),
+        h('button', {
+          type: 'button', class: 'mini', onclick: function () {
+            restoreArticle(id);
+            var fresh = removedSection();
+            if (sec.parentNode) { if (fresh) { sec.parentNode.replaceChild(fresh, sec); } else { sec.parentNode.removeChild(sec); } }
+          }
+        }, t('restore'))));
+    });
+    return sec;
   }
 
   // ------------------------------------------------------------------ routing
@@ -1851,6 +2136,7 @@
     }
     if (r.name !== 'article') {
       S.current = null;
+      S.lastList = location.hash || '#/';
       document.title = S.lang === 'en' ? 'Between Stations · 两站之间' : '两站之间 · Between Stations';
     }
     if (!S.index) { return; }
@@ -1952,6 +2238,7 @@
     }
     window.addEventListener('hashchange', onHashChange);
     window.addEventListener('online', updateSyncBadge);
+    window.addEventListener('online', function () { if (getRemQueue().length) { scheduleAutoSync(2500); } });
     if (window.matchMedia) {
       var mq = window.matchMedia('(prefers-color-scheme: dark)');
       var onScheme = function () { if (S.theme === 'auto') { applyTheme(); } };
@@ -1966,6 +2253,7 @@
       updateColophon();
       renderRoute({ restore: true });
       resumeExtra();
+      if (getRemQueue().length) { scheduleAutoSync(4000); }     // a removal made offline, or just before closing
       idle(warmShards);
     }).catch(function (err) {
       showLoadError(err, boot);
@@ -1990,7 +2278,10 @@
 
   // Small hook for tests and debugging (no secrets exposed).
   window.BetweenStations = {
-    state: function () { return { lang: S.lang, depth: S.depth, theme: S.theme, filter: S.filter, route: S.route, queue: getQueue().length, favQueue: getFavQueue().length }; },
+    state: function () {
+      return { lang: S.lang, depth: S.depth, theme: S.theme, filter: S.filter, route: S.route, queue: getQueue().length,
+        favQueue: getFavQueue().length, removedQueue: getRemQueue().length };
+    },
     sync: syncNow,
     random: drawRandom,
     pollExtra: pollExtra
