@@ -120,7 +120,7 @@ feedback.json ──(有新反馈)──▶ taste_profile.md（≤200 字）
 
 - **NeurIPS / ICML / ICLR 2020 年以后**：读会议官网公开的录用论文数据（`<会议>.cc/static/virtual/data/<会议>-<年份>-orals-posters.json`，结构化 JSON，不是爬网页）。每天随机挑 2 个「会议-年份」，按 Oral 0.5 / Spotlight 0.3 / Poster 0.2 的权重抽论文。Oral 是大会口头报告，录用论文里最靠前的一小批，所以权重最高；进池时 Oral 排在最前，主编看到的卡片上也标着「会议评级：Oral」，提示词要求同等条件下优先 Oral。
 - **更早的 NeurIPS / ICML / ICLR，以及 COLT、ALT、JMLR**：这些没有可用的 Oral 数据（会议数据 2020 年起才有；COLT、ALT、JMLR 没有 Oral 之分），改用 OpenAlex 的高被引随机抽样：NeurIPS / ICML / ICLR 2019 年及以前被引 >300，COLT / ALT 被引 >80，JMLR 被引 >150。
-- **全文**：每篇都要能拿到全文（会议论文集 PDF、PMLR、JMLR 或 arXiv）；OpenReview 对自动访问要求人机验证，所以不用它的 PDF，ICLR 论文靠 arXiv 版本。
+- **全文**：每篇都要能拿到全文：会议论文集 PDF（NeurIPS、2024 年起的 ICLR、PMLR 上的 ICML / COLT / ALT、JMLR）或 arXiv 版本。OpenReview 对自动访问要求人机验证，所以不用它的 PDF，2023 年及以前的 ICLR 论文靠 arXiv 版本；当年的会议还没有论文集，也靠 arXiv。OpenAlex 偶尔把论文挂错期刊或会议（例如把 ICML 论文记成 JMLR），只有论文链接能对上这个会议或期刊时才收。
 
 ### 学者博客与精选学者池（补充需求）
 
@@ -219,7 +219,8 @@ python -m pipeline.run_daily --mock
 - OUP 旗下期刊的 RSS 常拒绝自动化访问：Biometrika、JRSS-B、REStud 直接用 Crossref 和 OpenAlex，QJE 的 RSS 失败时同样回退到它们。
 - Money Stuff、The Diff 等付费博客的 RSS 只给开头；公开页面上没有完整正文（至少 3000 字符）就不进候选池，不凭标题补写。
 - **全文覆盖**：统计、经济的老经典很多不是开放获取（例如 AEA 的 PDF 会挡自动下载，Project Euclid 的链接返回的是网页），只能选到有公开副本的那些，所以经典里较新的、有 arXiv 版本的会多一些。正文超过 22 万字符的超长论文会被跳过。
-- **OpenReview**：它对自动访问要求人机验证，ICLR 等只在 OpenReview 上有 PDF 的论文要靠 arXiv 版本；没有 arXiv 版本的就不选。
+- **OpenReview**：它对自动访问要求人机验证，2023 年及以前的 ICLR 等只在 OpenReview 上有官方 PDF 的论文要靠 arXiv 版本；没有 arXiv 版本的就不选。
+- **Oral 数据**：会议数据里 ICML 2020、ICLR 2020 没有标报告形式（全按 Poster 算），NeurIPS 2022 没有 Oral，ICML 2021 没有 Poster；这几届的权重只在已有的类别之间分配。2019 年及以前的会议，以及 COLT / ALT / JMLR，没有 Oral 之分，按被引次数挑。
 - arXiv API 限速约每 3 秒一次。学者检索已合并为批量查询，偶发 429 会退避重试。
 - GitHub 定时任务在高峰期可能延迟 10–60 分钟。公开仓库 60 天没有活动会暂停定时任务，每日的自动提交本身就算活动。
 - GitHub Pages 有约 10 分钟的缓存，新一期可能稍晚出现；已打开的页面拿到新数据后会自动刷新目录。

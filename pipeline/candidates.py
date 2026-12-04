@@ -13,7 +13,7 @@ from . import config
 from .http import FetchError, probe, safe
 from .models import Candidate
 from .sources import arxiv as arxiv_api
-from .sources import crossref, feeds, openalex
+from .sources import crossref, feeds, openalex, venues
 from .util import log, norm_arxiv, norm_doi, title_key, today_et
 
 
@@ -220,6 +220,9 @@ def gather(seed: int, rng: random.Random, report: SourceReport, history_keys: se
     cands += R("arXiv cs.AI/CL/LG/GT focus (gated)", arxiv_llm)
     cands += R("openalex: curated scholars", openalex.scholar_works, seed)
     cands += R("arXiv: curated scholars", scholar_arxiv)
+    cands += R("venues: NeurIPS/ICML/ICLR 2020-2026 (Oral-weighted)", venues.conference_papers, seed, history_keys)
+    cands += R("venues: highly cited NeurIPS/ICML/ICLR <=2019, COLT/ALT, JMLR", venues.influential_papers, seed,
+               history_keys)
     for src in config.ALL_FEEDS:
         cands += R(f"{src.bucket}: {src.short}", feeds.fetch_source, src, history_keys, rng)
     return cands
