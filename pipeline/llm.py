@@ -482,6 +482,7 @@ def mock_article(messages: list[dict]) -> dict:
         if f'"topic": "{t}"' in user or f"本次主题：{t}" in user:
             topic = t
     paper = "### 文献与贡献（写进文章）" in user
+    reviews = "### 审稿记录（写进文章）" in user
     zh_para = "这是一段用于离线测试流水线的模拟正文，它只用来检查结构、长度与渲染是否正常，不代表任何真实研究的内容。"
     en_para = ("This paragraph is mock text used to test the pipeline offline. It checks structure, length and rendering "
                "only, and says nothing about any real research.")
@@ -498,6 +499,8 @@ def mock_article(messages: list[dict]) -> dict:
             if math and h == heads[1]:
                 parts.append("$$\n\\mathbb{E}[X] = \\sum_{x} x \\, p(x)\n$$")
                 parts.append("其中 $p(x)$ 表示取值为 $x$ 的概率。")
+            if reviews and headings and h == heads[3]:
+                parts += [config.REVIEW_HEADINGS["zh"], "（模拟）审稿人肯定了问题的新意，也质疑了实验的范围；作者补充了实验作为回应。"]
         return "\n\n".join(parts)
 
     def en_body(n_paras: int, headings: list[str] | None = None, math: bool = False) -> str:
@@ -512,6 +515,9 @@ def mock_article(messages: list[dict]) -> dict:
             if math and h == heads[1]:
                 parts.append("$$\n\\mathbb{E}[X] = \\sum_{x} x \\, p(x)\n$$")
                 parts.append("Here $p(x)$ is the probability of the value $x$.")
+            if reviews and headings and h == heads[3]:
+                parts += [config.REVIEW_HEADINGS["en"], "(Mock) The reviewers liked the question and doubted the scope of "
+                                                        "the experiments; the authors added experiments in reply."]
         return "\n\n".join(parts)
 
     return {

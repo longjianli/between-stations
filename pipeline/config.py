@@ -111,7 +111,8 @@ PAPER_MIN_MAIN_CHARS = 8000          # a shorter "main text" is an abstract page
 POST_MIN_CHARS = 1500                # a shorter post is a link or a teaser
 TEASER_MIN_CHARS = 3000              # a paywalled post counts only if its public page has this much
 FULLTEXT_MAX_CHARS = 220000          # a longer main text cannot be read in one pass: the paper is skipped
-REFERENCES_MAX_CHARS = 25000         # the reference list next to it (to check names and years, not to read)
+REFERENCES_MAX_CHARS = 120000        # the reference list next to it (to check names and years, not to read): the
+                                     # whole list; only a runaway one (an appendix taken for it) is cut
 RELATED_MAX_CHARS = 40000            # a post's own paper, as supplementary material
 PDF_MAX_PAGES = 300                  # more than this is a book or a thesis, not one paper
 PDF_MAX_BYTES = 40 * 1024 * 1024
@@ -135,6 +136,8 @@ DETAILED_HEADINGS = {
 # Papers: a short subsection of the detailed version on what the earlier literature did and what this paper adds
 # (the reader asked for it), inside section 1.
 LITERATURE_HEADINGS = {"zh": "### 已有文献与本文贡献", "en": "### Prior Work and Contribution"}
+# AI papers with a public review on OpenReview: what the reviewers said and how the authors answered (section 4).
+REVIEW_HEADINGS = {"zh": "### 审稿人怎么看（OpenReview）", "en": "### What the Reviewers Said (OpenReview)"}
 READ_END_FRACTION = 0.85             # the writer's last verbatim quote must come from the final 15% of the text
 BANNED_PHRASES = [
     "震惊", "颠覆", "重磅", "炸裂", "史诗级", "革命性", "神级", "必读", "封神", "吊打", "王炸", "逆天", "惊天",
@@ -152,7 +155,9 @@ HTTP_TIMEOUT = 30                    # per connect/read; HTTP_MAX_SECONDS caps a
 HTTP_MAX_SECONDS = 120
 HTTP_MAX_RETRY_AFTER = 30            # 429: wait a Retry-After up to this; a longer one skips that host for the run
 PDF_MAX_SECONDS = 60                 # text extraction from one PDF
-HOST_MIN_INTERVAL = {"export.arxiv.org": 3.2, "arxiv.org": 1.0, "api.openalex.org": 0.12, "api.crossref.org": 0.25}
+HOST_MIN_INTERVAL = {"export.arxiv.org": 3.2, "arxiv.org": 1.0, "api.openalex.org": 0.12, "api.crossref.org": 0.25,
+                     # OpenReview's search allows 20 requests a minute (API 2) and 5 a minute (API 1, venues before 2024)
+                     "api2.openreview.net": 3.2, "api.openreview.net": 12.5}
 
 # --------------------------------------------------------------------------- journals
 

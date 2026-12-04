@@ -52,6 +52,7 @@ class Candidate:
     related_arxiv: str | None = None
     focus: str | None = None                   # llm focus-area hint
     tier: str | None = None                    # NeurIPS/ICML/ICLR presentation: "oral" | "spotlight" | "poster"
+    openreview_id: str | None = None           # the paper's OpenReview forum, when a venue link gives it
     notes: list[str] = field(default_factory=list)   # why it passed the gate ("Stanford", "NeurIPS 2026"...)
     linked_arxiv: set[str] = field(default_factory=set)  # arXiv ids a blog post links to
 

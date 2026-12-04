@@ -123,17 +123,32 @@ def fix_headings(text: str, lang: str) -> str:
     return "\n".join(lines)
 
 
-def fix_literature_heading(text: str, lang: str) -> str:
-    """Canonicalize the "prior work and contribution" subheading when the model wrote a close variant."""
-    canon = config.LITERATURE_HEADINGS[lang]
-    words = ("文献", "贡献") if lang == "zh" else ("prior", "contribution")
+# The "### " subheadings the detailed version may carry, and the words that identify a close variant of each.
+SUBHEADINGS = (
+    (config.LITERATURE_HEADINGS, {"zh": (("文献", "贡献"),), "en": (("prior", "contribution"),)}),
+    (config.REVIEW_HEADINGS, {"zh": (("审稿人", "怎么看"), ("审稿", "openreview")),
+                              "en": (("reviewers", "said"), ("openreview",))}),
+)
+
+
+def fix_subheadings(text: str, lang: str) -> str:
+    """Canonicalize the fixed subheadings (prior work, reviewers) when the model wrote a close variant."""
 
     def fix(m: re.Match) -> str:
         line = m.group(0)
         low = line.lower()
-        return canon if line.strip() != canon and all(w in low for w in words) and len(line) < 60 else line
+        if len(line) >= 70:
+            return line
+        for canon, words in SUBHEADINGS:
+            if any(all(w in low for w in ws) for ws in words[lang]):
+                return canon[lang]
+        return line
 
     return re.sub(r"^#{3,4}\s.*$", fix, text, flags=re.M)
+
+
+def fix_literature_heading(text: str, lang: str) -> str:
+    return fix_subheadings(text, lang)
 
 
 def clean_article_text(article: dict) -> None:
@@ -147,7 +162,7 @@ def clean_article_text(article: dict) -> None:
             if block.get(depth):
                 block[depth] = sanitize_md(block[depth])
         if block.get("detailed"):
-            block["detailed"] = fix_literature_heading(fix_headings(block["detailed"], lang), lang)
+            block["detailed"] = fix_subheadings(fix_headings(block["detailed"], lang), lang)
         for k in ("title", "summary"):
             if block.get(k):
                 block[k] = re.sub(r"\s+", " ", sanitize_md(block[k])).strip().strip("#").strip()
@@ -433,18 +448,30 @@ def reading_problems(notes: dict | None, body: str, kind: str) -> tuple[list[Pro
     return probs, cov
 
 
-def literature_problems(article: dict) -> list[Problem]:
-    """Papers: the detailed versions carry the "prior work and contribution" subsection inside section 1."""
+def _subsection_problems(article: dict, heads: dict[str, str], section: int, what: str) -> list[Problem]:
+    """The detailed versions carry the subheading `heads[lang]`, inside "## " section number `section` (1-based)."""
     probs: list[Problem] = []
     for lang in ("zh", "en"):
         text = (article.get(lang) or {}).get("detailed") or ""
-        head = config.LITERATURE_HEADINGS[lang]
+        head = heads[lang]
         lines = text.split("\n")
         h2 = [i for i, line in enumerate(lines) if line.startswith("## ")]
         hit = [i for i, line in enumerate(lines) if line.strip() == head]
+        where = config.DETAILED_HEADINGS[lang][section - 1]
         if not hit:
-            probs.append(Problem(f"{lang}.detailed_md 的第一节里缺少小标题“{head}”：用 2–4 句话讲清已有文献做了什么、"
-                                 "这篇论文补上了什么（依据 reading_notes 的 prior_work 和 contribution）"))
-        elif len(h2) >= 2 and hit[0] > h2[1]:
-            probs.append(Problem(f"{lang}.detailed_md 的“{head}”应放在第一节里", hard=False))
+            probs.append(Problem(f"{lang}.detailed_md 的“{where}”里缺少小标题“{head}”：{what}"))
+        elif len(h2) >= section and (hit[0] < h2[section - 1] or (len(h2) > section and hit[0] > h2[section])):
+            probs.append(Problem(f"{lang}.detailed_md 的“{head}”应放在“{where}”里", hard=False))
     return probs
+
+
+def literature_problems(article: dict) -> list[Problem]:
+    """Papers: the detailed versions carry the "prior work and contribution" subsection inside section 1."""
+    return _subsection_problems(article, config.LITERATURE_HEADINGS, 1,
+                                "用 2–4 句话讲清已有文献做了什么、这篇论文补上了什么（依据 reading_notes 的 prior_work 和 contribution）")
+
+
+def review_problems(article: dict) -> list[Problem]:
+    """AI papers with a public OpenReview record: the "what the reviewers said" subsection inside section 4."""
+    return _subsection_problems(article, config.REVIEW_HEADINGS, 4,
+                                "按「公开审稿记录」概括审稿人的主要肯定与质疑、作者的回应和结果")

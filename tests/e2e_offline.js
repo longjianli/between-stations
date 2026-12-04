@@ -871,6 +871,10 @@ async function phaseG(browser, base) {
   const readerArt = idx.articles.find((a) => a.id === READER_ID);
   readerArt.selection_mode = 'reader';
   readerArt.source.read = { pages: 30, chars: 90000, sections: 12, url: 'https://arxiv.org/html/2209.10652' };
+  // ... with a public review on OpenReview (source.openreview: the forum link, shown as a button)
+  readerArt.source.openreview = { url: 'https://openreview.net/forum?id=DhZoJjdjzK', venue: 'ICLR 2027 Conference Submission', reviews: 0, responses: 8 };
+  // a link to anywhere else is never shown as the OpenReview button
+  idx.articles.find((a) => a.id === CHARS_ID).source.openreview = { url: 'https://evil.example/forum?id=x', venue: 'x' };
   idx.catalog.find((c) => c.id === READER_ID).selection_mode = 'reader';
   const X = 'sample-stat-propensity', Y = 'sample-llm-horizon', Z = 'sample-econ-lemons', OTHER_GONE = 'other-device-gone';
   const titleX = idx.articles.find((a) => a.id === X).zh.title;
@@ -1117,11 +1121,17 @@ async function phaseG(browser, base) {
   check(await page.getAttribute('.source-top .read-version', 'href') === 'https://arxiv.org/html/2305.17493' &&
     await page.getAttribute('.source-top .read-version', 'target') === '_blank',
     'read from another host than the DOI page: a 「读的版本」 link to that copy, noting it may differ from the published version');
+  check(await page.locator('.btn-openreview').count() === 0, 'an OpenReview link that is not on openreview.net is not shown');
   await page.goto(base + '#/a/' + READER_ID);
   await page.waitForSelector('.reader-title');
   check((await textOf(page, '.source-top .read-note')) === '已通读正文 30 页（不含参考文献和附录） · 读的版本' &&
     (await textOf(page, '.source-top .mode')) === '读者指定',
     'a paper the reader asked for: 「读者指定」 badge; 「读的版本」 without the note when there is no DOI');
+  check(await page.locator('.source-top .btn-openreview').count() === 1 && await page.locator('.source-bottom .btn-openreview').count() === 1 &&
+    (await textOf(page, '.source-top .btn-openreview')) === 'OpenReview 审稿记录 ↗' &&
+    await page.getAttribute('.source-top .btn-openreview', 'href') === 'https://openreview.net/forum?id=DhZoJjdjzK' &&
+    await page.getAttribute('.source-top .btn-openreview', 'rel') === 'noopener noreferrer',
+    'source.openreview: an 「OpenReview 审稿记录 ↗」 button to the forum, in both source blocks');
   await page.goto(base + '#/');
   await page.waitForSelector('.toc-item[data-id="' + READER_ID + '"]');
   check((await textOf(page, '.toc-item[data-id="' + READER_ID + '"] .mode')) === '读者指定', 'and the same badge on its card');

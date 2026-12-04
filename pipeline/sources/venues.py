@@ -29,6 +29,7 @@ from ..models import Candidate
 from ..util import arxiv_from_doi, clean_ws, log, norm_arxiv, norm_doi, norm_url, strip_tags, title_key, today_et
 from . import arxiv as arxiv_api
 from . import openalex
+from .openreview import forum_id
 
 
 class Venue(NamedTuple):
@@ -468,6 +469,7 @@ def _conference_candidate(p: Paper, f: Found, a: dict | None) -> tuple[Candidate
         institutions=(p.institutions or f.institutions)[:6], year=p.year, published=None, abstract=abstract, doi=doi,
         arxiv_id=arxiv_id, openalex_id=f.openalex_id, pdf_url=pdfs[0], pdf_urls=pdfs[1:], cited_by=f.cited_by,
         tier=p.tier, notes=[f"{name} {p.year} · {TIER_NAMES[p.tier]}"],
+        openreview_id=next((forum_id(u) for u in p.links + f.urls if forum_id(u)), None),
     ), ""
 
 
@@ -585,6 +587,7 @@ def influential_candidate(w: dict, keys: tuple[str, ...]) -> tuple[Candidate | N
     c.venue = venue.name if vkey == "jmlr" else label
     c.venue_short = venue.short
     c.source_key = f"venue:influential-{vkey}"
+    c.openreview_id = next((forum_id(u) for u in [c.url, c.oa_url, *urls] if forum_id(u)), None)
     c.url = link.page if link else (ARXIV_ABS.format(arxiv_id) if arxiv_id else c.url)
     if _dead(c.url):                # an OpenReview page (no venue page, arXiv id or DOI): the PDF instead
         c.url = pdfs[0]

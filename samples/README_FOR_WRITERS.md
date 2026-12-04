@@ -27,7 +27,8 @@ One JSON file per article: samples/<id>.json (UTF-8, ensure_ascii=False, indent=
     "origin": "sample",
     "related_url": "optional: when the primary source is a blog post that explains a paper, the paper's URL (e.g. https://arxiv.org/abs/2503.14499); else omit",
     "related_title": "optional: that paper's exact title; else omit",
-    "read": "pipeline articles: {\"pages\": main-text pages or null, \"chars\": main-text characters, \"sections\": verbatim quotes found, \"url\": the copy that was read} — how much of the source the writer read, and where; omit in samples"
+    "read": "pipeline articles: {\"pages\": main-text pages or null, \"chars\": main-text characters, \"sections\": verbatim quotes found, \"url\": the copy that was read} — how much of the source the writer read, and where; omit in samples",
+    "openreview": "AI papers with a public review: {\"url\": \"https://openreview.net/forum?id=...\", \"venue\": as OpenReview shows it, \"reviews\": n, \"responses\": n, \"decision\": optional} — shown as an 「OpenReview 审稿记录」 button; omit otherwise"
   },
   "evidence": "abstract" | "fulltext"   (pipeline articles are always "fulltext" now; "abstract" only on old ones),
   "tags_zh": ["2-3 个中文标签"],
@@ -42,6 +43,8 @@ Markdown rules for the four bodies:
 - Never repeat the article title as a heading; no H1. Use "## " for section headings ("### " allowed inside).
 - Papers (pipeline articles): section 1 of each detailed version holds the subsection "### 已有文献与本文贡献" /
   "### Prior Work and Contribution" (2-4 sentences: what earlier work did, what this paper adds).
+- AI papers with a public OpenReview record: section 4 ends with "### 审稿人怎么看（OpenReview）" / "### What the
+  Reviewers Said (OpenReview)" (what the reviewers praised and doubted, how the authors answered, the outcome).
 - detailed versions MUST use exactly these four headings, in order:
   zh: "## 一、研究设定与核心痛点" / "## 二、核心机制与关键细节" / "## 三、实证结果或关键案例" / "## 四、核心假设、边界与延伸"
   en: "## 1. Setup and Core Question" / "## 2. Mechanism and Key Details" / "## 3. Empirical Evidence or Key Case" / "## 4. Assumptions, Limits, and Implications"

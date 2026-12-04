@@ -8,7 +8,7 @@ from .editor import Pick
 from .fulltext import SourceText
 from .util import iso_utc, log, sha
 from .validate import (check, clean_article_text, hard_failures, literature_problems, measure, min_reading_notes,
-                       reading_problems)
+                       reading_problems, review_problems)
 
 MODE_LABEL = {"exploit": "偏好精选（exploit）", "explore": "随机探索（explore）", "reader": "读者指定"}
 
@@ -77,10 +77,12 @@ def _lengths(article: dict) -> str:
 def write(llm, pick: Pick, st: SourceText, date: str) -> dict | None:
     c = pick.candidate
     meta = json.dumps(c.meta_for_writer(), ensure_ascii=False, indent=1)
+    reviews = bool(st.reviews)                          # AI papers with a public review on OpenReview
     user = prompts.WRITER_SPEC + "\n\n" + prompts.WRITER_SITE_RULES.format(
         topic=c.topic, mode_label=MODE_LABEL[pick.mode], reason=pick.reason or "（无）", meta=meta,
         min_notes=min_reading_notes(len(st.body), st.kind),
         literature_rules=prompts.WRITER_LITERATURE_PAPER if c.kind == "paper" else "",
+        review_rules=prompts.WRITER_REVIEWS if reviews else "",
         source_text=st.compose())
     grounding = st.compose() + "\n" + meta
     messages = [{"role": "user", "content": user}]
@@ -96,9 +98,13 @@ def write(llm, pick: Pick, st: SourceText, date: str) -> dict | None:
         article["source"]["read"] = {"pages": st.pages, "chars": len(st.body), "sections": cov.found}
         if st.url:
             article["source"]["read"]["url"] = st.url      # the copy that was read (arXiv, an author's PDF...)
+        if reviews and st.openreview:
+            article["source"]["openreview"] = dict(st.openreview)   # the forum link, shown with the article
         problems = reading + check(article, grounding, expected_topic=c.topic)
         if c.kind == "paper":
             problems += literature_problems(article)
+        if reviews:
+            problems += review_problems(article)
         if article.pop("_topic_mismatch", None) is not None:
             article["topic"] = c.topic
         hard = hard_failures(problems)

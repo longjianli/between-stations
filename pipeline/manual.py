@@ -9,7 +9,8 @@ One request per line (or separated by ";"):
     ID       a DOI (10.1093/restud/rdag130, or a doi.org link), an arXiv id (2611.10110, or an arxiv.org link)
              or an OpenAlex work id (W7240072066)
     PDF_URL  where the full text is, for a paper whose journal copy is paywalled (the authors' own copy, for
-             instance); tried before every other copy
+             instance); tried before every other copy. An OpenReview link names the paper's forum instead (its
+             public reviews), when the title search would not find it
 
 The full-text rule holds as for any article: no complete main text, no article.
 """
@@ -22,6 +23,7 @@ from . import config
 from .models import Candidate
 from .sources import arxiv as arxiv_api
 from .sources import openalex
+from .sources.openreview import forum_id
 from .store import article_keys, load_corpus
 from .util import arxiv_from_doi, norm_arxiv, norm_doi
 
@@ -113,8 +115,10 @@ def resolve(req: Request) -> Candidate:
         c = _from_arxiv(req.topic, req.ident.split(":", 1)[1])
     if c is None:
         raise BadRequest(f"{req.ident}: not found in OpenAlex or arXiv")
-    pdfs = list(dict.fromkeys([*req.pdfs, *[u for u in [c.pdf_url, *c.pdf_urls] if u]]))
+    forums = [forum_id(u) for u in req.pdfs if forum_id(u)]
+    pdfs = list(dict.fromkeys([*[u for u in req.pdfs if not forum_id(u)], *[u for u in [c.pdf_url, *c.pdf_urls] if u]]))
     c.pdf_url, c.pdf_urls = (pdfs[0] if pdfs else None), pdfs[1:]
+    c.openreview_id = forums[0] if forums else c.openreview_id
     c.notes.append("读者点名要读的论文")
     return c
 

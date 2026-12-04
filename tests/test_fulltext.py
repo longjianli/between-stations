@@ -32,6 +32,17 @@ def paper(main_n: int = 400, appendix_first: bool = False) -> str:
     return main + "\nReferences\n" + REFS + "\n" + APPENDIX
 
 
+def setUpModule() -> None:
+    # The AI papers here would look up their OpenReview record: never over the network in a test.
+    global _no_openreview
+    _no_openreview = mock.patch.object(fulltext.openreview, "lookup", lambda c: None)
+    _no_openreview.start()
+
+
+def tearDownModule() -> None:
+    _no_openreview.stop()
+
+
 def cand(**kw) -> Candidate:
     base = dict(topic="llm", bucket="paper", kind="paper", title="A Paper About Things And Stuff", url="https://example.org/p",
                 venue="X", venue_short="X", source_key="test", abstract="An abstract. " * 30)

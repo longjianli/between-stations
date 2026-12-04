@@ -79,7 +79,7 @@
       modeExploitHelp: '按你的阅读画像挑选', modeExploreHelp: '刻意跳出你的偏好，拓宽视野',
       modeReader: '读者指定', modeReaderHelp: '你点名要读的论文',
       readVersion: '读的版本', readVersionNote: '（可能和正式发表版略有不同）',
-      readPaper: '查看原始论文 ↗', readPost: '原文链接 ↗', related: '相关论文 ↗',
+      readPaper: '查看原始论文 ↗', readPost: '原文链接 ↗', related: '相关论文 ↗', openreview: 'OpenReview 审稿记录 ↗',
       evidenceAbstract: '本文依据摘要与元数据撰写，未读取全文。', sample: '示例', minRead: '约 {n} 分钟', etAl: ' 等',
       fbTitle: '这篇怎么样？', like: '👍 喜欢', dislike: '👎 不感兴趣', fbNotePh: '一句话反馈（可选）',
       fbChooseVote: '先选 👍 或 👎，标签和一句话会一起保存。', fbSaved: '已暂存在本机，待同步', fbSynced: '已同步到 GitHub',
@@ -150,7 +150,7 @@
       modeExploitHelp: 'Chosen to match your reading profile', modeExploreHelp: 'Deliberately outside your usual taste',
       modeReader: 'Requested', modeReaderHelp: 'A paper you asked for',
       readVersion: 'version read', readVersionNote: ' (may differ slightly from the published version)',
-      readPaper: 'Read Original Source ↗', readPost: 'Read Original Source ↗', related: 'Related paper ↗',
+      readPaper: 'Read Original Source ↗', readPost: 'Read Original Source ↗', related: 'Related paper ↗', openreview: 'OpenReview reviews ↗',
       evidenceAbstract: 'Written from the abstract and metadata; the full text was not available.', sample: 'Sample', minRead: '{n} min read', etAl: ' et al.',
       fbTitle: 'How was this one?', like: '👍 Like', dislike: '👎 Not for me', fbNotePh: 'One-line note (optional)',
       fbChooseVote: 'Pick 👍 or 👎 first — tags and your note are saved with it.', fbSaved: 'Saved on this device — waiting to sync', fbSynced: 'Synced to GitHub',
@@ -919,6 +919,13 @@
       actions.appendChild(h('a', {
         class: 'btn', href: rel, target: '_blank', rel: 'noopener noreferrer', title: s.related_title || ''
       }, t('related')));
+    }
+    // AI papers with a public review on OpenReview (source.openreview = {url, venue, reviews, responses, decision?})
+    var review = s.openreview && typeof s.openreview === 'object' ? safeUrl(s.openreview.url) : null;
+    if (review && /^https:\/\/openreview\.net\//i.test(review)) {
+      actions.appendChild(h('a', {
+        class: 'btn btn-openreview', href: review, target: '_blank', rel: 'noopener noreferrer', title: s.openreview.venue || ''
+      }, t('openreview')));
     }
     if (where === 'top') { actions.appendChild(favToggle(a.id, 'text')); }
     if (actions.firstChild) { box.appendChild(actions); }

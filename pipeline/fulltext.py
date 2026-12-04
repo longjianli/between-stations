@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 from . import config
 from .http import get_bytes, get_text, safe
 from .models import Candidate
-from .sources import feeds
+from .sources import feeds, openreview
 from .util import clean_ws, log, norm_arxiv, time_limit, truncate
 
 BODY_START, BODY_END = "<<<正文开始>>>", "<<<正文结束>>>"
@@ -31,6 +31,8 @@ class SourceText:
     references: str = ""           # papers: the reference list, only to check names and years
     related: str = ""              # posts: main text of the paper the post explains (supplementary)
     notes: str = ""                # web-verification notes (research step, short posts only)
+    reviews: str = ""              # AI papers: the public peer review on OpenReview, laid out for the writer
+    openreview: dict | None = None # its link and what was found, kept with the article
     note_urls: list[str] = field(default_factory=list)
     origins: list[str] = field(default_factory=list)   # where the text came from (for logs)
     url: str = ""                  # the copy the main text was read from (shown with the article)
@@ -62,6 +64,9 @@ class SourceText:
             parts.append("【这篇文章所讲论文的正文节选（补充材料）】\n" + truncate(self.related, config.RELATED_MAX_CHARS))
         if self.notes:
             parts.append("【联网核实笔记（仅可使用其中注明来源的事实）】\n" + self.notes)
+        if self.reviews:
+            parts.append("【公开审稿记录（OpenReview：审稿意见、作者回复、录用决定；只用来写“审稿人怎么看”这一小节）】\n"
+                         + self.reviews)
         return "\n\n".join(parts)
 
 
@@ -295,6 +300,16 @@ def acquire(c: Candidate) -> SourceText:
         log.info("source text for %s: complete, %d characters%s%s via %s", c.url, len(st.body),
                  f", {st.pages} pages" if st.pages else "", f" (main text ends at the {st.cut})" if st.cut else "",
                  ",".join(st.origins))
+        if c.kind == "paper" and c.topic == "llm":
+            peer_review(c, st)
     else:
         log.info("source text for %s: not complete (%s)", c.url, st.why)
     return st
+
+
+def peer_review(c: Candidate, st: SourceText) -> None:
+    """AI papers: the public review on OpenReview (reviews, the authors' responses, the decision), when there is one,
+    for the writer's "what the reviewers said" subsection. Its absence never stops an article."""
+    forum = safe(f"openreview:{c.url}", openreview.lookup, c, default=None)
+    if forum is not None:
+        st.reviews, st.openreview = forum.material(), forum.summary()
