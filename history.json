@@ -209,8 +209,21 @@
         "t:4951bf266de3d81a",
         "url:arxiv.org/abs/2611.10110"
       ]
+    },
+    {
+      "id": "20261204-llm-c5463e",
+      "date": "2026-12-04",
+      "topic": "llm",
+      "title": "Value Leakage: An LLM's Answers Are Silently Shaped by Its Own Values",
+      "source_url": "https://arxiv.org/abs/2607.14345",
+      "keys": [
+        "arxiv:2607.14345",
+        "doi:10.48550/arxiv.2607.14345",
+        "t:d0e73e59e83580e1",
+        "url:arxiv.org/abs/2607.14345"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-04T20:49:33Z"
+  "updated_at": "2026-12-04T21:13:51Z"
 }
