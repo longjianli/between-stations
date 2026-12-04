@@ -6,7 +6,7 @@ import json
 from . import config, prompts
 from .editor import Pick
 from .fulltext import SourceText
-from .util import iso_utc, log, sha
+from .util import iso_utc, log, sha, today_et
 from .validate import (check, clean_article_text, hard_failures, literature_problems, measure, min_reading_notes,
                        reading_problems, review_problems)
 
@@ -34,6 +34,8 @@ def assemble(out: dict, pick: Pick, st: SourceText, date: str) -> dict:
         "pdf_url": c.pdf_url,
         "origin": c.source_key,
     }
+    if c.tier:
+        source["tier"] = c.tier                 # oral / spotlight / poster at NeurIPS, ICML, ICLR
     if c.related_url:
         source["related_url"] = c.related_url
         source["related_title"] = c.related_title
@@ -63,6 +65,20 @@ def assemble(out: dict, pick: Pick, st: SourceText, date: str) -> dict:
     if out.get("topic") != c.topic:
         art["_topic_mismatch"] = out.get("topic")
     return art
+
+
+def apply_review_record(source: dict, record: dict | None, checked: str) -> None:
+    """The paper's OpenReview record goes with the article: the forum link and, once the paper is accepted, the venue
+    it is shown with ("NeurIPS 2026", poster). The copy that was read (often arXiv) stays in source.read."""
+    source["openreview_checked"] = checked
+    if not record:
+        return
+    source["openreview"] = dict(record)
+    accepted = record.get("accepted") or {}
+    if accepted.get("venue"):
+        source["venue"] = source["venue_short"] = accepted["venue"]
+        if accepted.get("tier"):
+            source["tier"] = accepted["tier"]
 
 
 def _lengths(article: dict) -> str:
@@ -98,8 +114,8 @@ def write(llm, pick: Pick, st: SourceText, date: str) -> dict | None:
         article["source"]["read"] = {"pages": st.pages, "chars": len(st.body), "sections": cov.found}
         if st.url:
             article["source"]["read"]["url"] = st.url      # the copy that was read (arXiv, an author's PDF...)
-        if reviews and st.openreview:
-            article["source"]["openreview"] = dict(st.openreview)   # the forum link, shown with the article
+        if c.kind == "paper" and c.topic == "llm":     # their OpenReview forum was looked up (fulltext.peer_review)
+            apply_review_record(article["source"], st.openreview, today_et().isoformat())
         problems = reading + check(article, grounding, expected_topic=c.topic)
         if c.kind == "paper":
             problems += literature_problems(article)

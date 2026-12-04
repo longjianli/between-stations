@@ -223,6 +223,39 @@ WRITER_REVIEWS = """
 - 科普版可以用一两句话提一下审稿人最主要的质疑和作者的回应，也可以不提。
 """
 
+REVIEW_SECTION = """网站上已经有一篇写好的文章，讲的是下面这篇 AI 论文。论文在 OpenReview 上的公开审稿记录附在最后。请为这篇文章补写一个小节，放在进阶版第四节（“## 四、核心假设、边界与延伸” / “## 4. Assumptions, Limits, and Implications”）的末尾。
+
+只写这一个小节，中英文各一份：
+- 中文以一行“### 审稿人怎么看（OpenReview）”开头，英文以一行“### What the Reviewers Said (OpenReview)”开头，标题下面各写一到两段（约 4–8 句），不加别的小标题。
+  - 审稿人主要肯定了什么、主要质疑了什么；记录里有打分，就照记录写出每位审稿人的分数；
+  - 作者怎么回应：补了哪些实验、改了哪些地方，哪些质疑没有正面回答；
+  - 结果：录用（以及 Oral / Spotlight / Poster）、拒稿、撤稿，还是仍在审稿中，以记录里的“会议与状态”和录用决定为准。
+- 只依据「公开审稿记录」，不推测记录里没有的内容（没有取到的审稿意见、最终分数、审稿人身份）。审稿意见本身没有公开、只能从作者回复里的引文看到时，要明说这些意见来自作者回复里的引述。分清哪些是审稿人的话、哪些是作者的话。
+- 审稿人只用匿名编号（如 Reviewer iqtP）或“一位审稿人”称呼，不猜他们是谁。不写链接：网站会在文章旁边给出 OpenReview 的链接。不写公式。
+- 和文章接得上：术语用文章里的叫法；文章前面讲过的内容不要重复展开，只在需要时点一句。
+- 文风和文章一致：克制、具体，不用营销腔。数字只能来自审稿记录或文章本身。
+
+只输出 JSON：{{"review_zh": "### 审稿人怎么看（OpenReview）\\n……", "review_en": "### What the Reviewers Said (OpenReview)\\n……"}}
+
+【论文】{title}
+
+【文章进阶版（中文）】
+{zh_detailed}
+
+【文章进阶版（英文）】
+{en_detailed}
+
+【公开审稿记录】
+{reviews}
+"""
+
+
+def review_section_schema() -> dict:
+    return {"type": "object",
+            "properties": {"review_zh": {"type": "string"}, "review_en": {"type": "string"}},
+            "required": ["review_zh", "review_en"], "additionalProperties": False}
+
+
 WRITER_REVISE = """上一版 JSON 存在以下问题。请在保持其余内容基本不变的前提下逐条修正，然后输出修正后的**完整** JSON（同一格式）：
 {problems}"""
 

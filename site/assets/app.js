@@ -78,8 +78,8 @@
       editorNote: '主编按', modeExploit: '偏好精选', modeExplore: '随机探索',
       modeExploitHelp: '按你的阅读画像挑选', modeExploreHelp: '刻意跳出你的偏好，拓宽视野',
       modeReader: '读者指定', modeReaderHelp: '你点名要读的论文',
-      readVersion: '读的版本', readVersionNote: '（可能和正式发表版略有不同）',
-      readPaper: '查看原始论文 ↗', readPost: '原文链接 ↗', related: '相关论文 ↗', openreview: 'OpenReview 审稿记录 ↗',
+      readVersion: '读的版本', readVersionNote: '（可能和正式发表版略有不同）', readArxivNote: '读的是 arXiv 版（可能和正式发表版略有不同）',
+      readPaper: '查看原始论文 ↗', readPost: '原文链接 ↗', related: '相关论文 ↗', openreview: 'OpenReview 审稿记录 ↗', openreviewPage: 'OpenReview 页面 ↗',
       evidenceAbstract: '本文依据摘要与元数据撰写，未读取全文。', sample: '示例', minRead: '约 {n} 分钟', etAl: ' 等',
       fbTitle: '这篇怎么样？', like: '👍 喜欢', dislike: '👎 不感兴趣', fbNotePh: '一句话反馈（可选）',
       fbChooseVote: '先选 👍 或 👎，标签和一句话会一起保存。', fbSaved: '已暂存在本机，待同步', fbSynced: '已同步到 GitHub',
@@ -149,8 +149,8 @@
       editorNote: "Editor's note", modeExploit: 'Picked for you', modeExplore: 'Exploration',
       modeExploitHelp: 'Chosen to match your reading profile', modeExploreHelp: 'Deliberately outside your usual taste',
       modeReader: 'Requested', modeReaderHelp: 'A paper you asked for',
-      readVersion: 'version read', readVersionNote: ' (may differ slightly from the published version)',
-      readPaper: 'Read Original Source ↗', readPost: 'Read Original Source ↗', related: 'Related paper ↗', openreview: 'OpenReview reviews ↗',
+      readVersion: 'version read', readVersionNote: ' (may differ slightly from the published version)', readArxivNote: 'read on arXiv (may differ slightly from the published version)',
+      readPaper: 'Read Original Source ↗', readPost: 'Read Original Source ↗', related: 'Related paper ↗', openreview: 'OpenReview reviews ↗', openreviewPage: 'OpenReview page ↗',
       evidenceAbstract: 'Written from the abstract and metadata; the full text was not available.', sample: 'Sample', minRead: '{n} min read', etAl: ' et al.',
       fbTitle: 'How was this one?', like: '👍 Like', dislike: '👎 Not for me', fbNotePh: 'One-line note (optional)',
       fbChooseVote: 'Pick 👍 or 👎 first — tags and your note are saved with it.', fbSaved: 'Saved on this device — waiting to sync', fbSynced: 'Synced to GitHub',
@@ -320,6 +320,16 @@
   function summaryOf(a) { return (a[S.lang] && a[S.lang].summary) || ''; }
   function venueShortOf(a) { var s = a.source || {}; return s.venue_short || s.venue || a.venue_short || ''; }
   function yearOf(a) { return (a.source && a.source.year) || a.year || ''; }
+  // "NeurIPS 2026 · Oral": the venue, its year unless the venue already says it, and the presentation tier.
+  var TIER_NAMES = { oral: 'Oral', spotlight: 'Spotlight', poster: 'Poster' };
+  function tierOf(a) { var k = (a.source || {}).tier || a.tier; return TIER_NAMES.hasOwnProperty(k) ? TIER_NAMES[k] : ''; }
+  function withYear(venue, year) { year = String(year || ''); return year && venue.indexOf(year) < 0 ? venue + ' ' + year : venue; }
+  function venueLine(a) {
+    var v = venueShortOf(a);
+    if (!v) { return ''; }
+    v = withYear(v, yearOf(a));
+    return tierOf(a) ? v + ' · ' + tierOf(a) : v;
+  }
   var MODE_KEYS = { exploit: 'modeExploit', explore: 'modeExplore', reader: 'modeReader' };
   function modeBadge(mode) {
     var k = MODE_KEYS.hasOwnProperty(mode) ? MODE_KEYS[mode] : null;
@@ -688,12 +698,12 @@
 
   function tocItem(a, rm, fm) {
     var href = articleHref(a.id), read = !!rm[a.id], fav = !!fm[a.id];
-    var venue = venueShortOf(a), year = yearOf(a);
+    var venue = venueShortOf(a);
     var favBtn = favToggle(a.id, 'icon');
     var meta = h('div', { class: 'toc-meta' },
       h('span', { class: 'toc-date' }, fmtDateShort(a.date)), sep(),
       h('span', { class: 'toc-topic' }, topicName(a.topic, 1)),
-      venue ? [sep(), h('span', { class: 'toc-venue' }, venue + (year ? ' ' + year : ''))] : null,
+      venue ? [sep(), h('span', { class: 'toc-venue' }, venueLine(a))] : null,
       modeBadge(a.selection_mode),
       a.extra ? h('span', { class: 'tag-extra' }, t('extraTag')) : null,
       a.sample ? h('span', { class: 'tag-sample' }, t('sample')) : null,
@@ -892,9 +902,11 @@
     var when = '';
     if (s.kind === 'post' && /^\d{4}-\d{2}-\d{2}$/.test(s.published || '') && !/-01-01$/.test(s.published)) { when = s.published; }
     else if (s.year) { when = String(s.year); }
+    var venue = s.venue || s.venue_short || '';
     box.appendChild(h('p', { class: 'source-venue' },
-      h('span', { class: 'venue' }, s.venue || s.venue_short || ''),
-      when ? ' · ' + when : '',
+      h('span', { class: 'venue' }, venue),
+      tierOf(a) ? h('span', { class: 'tier' }, ' · ' + tierOf(a)) : null,
+      when && venue.indexOf(when) < 0 ? ' · ' + when : '',
       modeBadge(a.selection_mode)));
     if (s.authors && s.authors.length) { box.appendChild(h('p', { class: 'source-authors' }, fmtAuthors(s.authors))); }
     if (s.institutions && s.institutions.length) { box.appendChild(h('p', { class: 'source-inst' }, s.institutions.slice(0, 4).join(' · '))); }
@@ -920,12 +932,14 @@
         class: 'btn', href: rel, target: '_blank', rel: 'noopener noreferrer', title: s.related_title || ''
       }, t('related')));
     }
-    // AI papers with a public review on OpenReview (source.openreview = {url, venue, reviews, responses, decision?})
-    var review = s.openreview && typeof s.openreview === 'object' ? safeUrl(s.openreview.url) : null;
+    // AI papers' OpenReview forum (source.openreview = {url, venue, reviews, responses, decision?, accepted?}): the
+    // public review when there is one, else the page of the venue that accepted the paper (when it published none).
+    var rec = s.openreview && typeof s.openreview === 'object' ? s.openreview : null;
+    var review = rec ? safeUrl(rec.url) : null;
     if (review && /^https:\/\/openreview\.net\//i.test(review)) {
       actions.appendChild(h('a', {
-        class: 'btn btn-openreview', href: review, target: '_blank', rel: 'noopener noreferrer', title: s.openreview.venue || ''
-      }, t('openreview')));
+        class: 'btn btn-openreview', href: review, target: '_blank', rel: 'noopener noreferrer', title: rec.venue || ''
+      }, Number(rec.reviews) > 0 || Number(rec.responses) > 0 ? t('openreview') : t('openreviewPage')));
     }
     if (where === 'top') { actions.appendChild(favToggle(a.id, 'text')); }
     if (actions.firstChild) { box.appendChild(actions); }
@@ -938,11 +952,16 @@
   // The copy that was read (source.read.url), when it is not the page 「阅读原文」 opens: an arXiv version, an
   // author's PDF of a paywalled paper... With a DOI that copy may not be the published version, so it says so.
   function hostOf(u) { var m = /^https?:\/\/([^\/?#]+)/i.exec(u || ''); return m ? m[1].toLowerCase().replace(/^www\./, '') : ''; }
+  // A paper OpenReview shows as accepted, read from its arXiv copy, says so as well.
   function versionRead(a) {
     var s = a.source || {}, r = s.read || {}, u = safeUrl(r.url);
-    if (!u || hostOf(u) === hostOf(a.source_url)) { return null; }
+    var accepted = !!(s.openreview && s.openreview.accepted && s.openreview.accepted.venue);
+    if (!u) { return null; }
+    if (hostOf(u) === hostOf(a.source_url)) {
+      return accepted && /(^|\.)arxiv\.org$/.test(hostOf(u)) ? [' · ', h('span', { class: 'read-version' }, t('readArxivNote'))] : null;
+    }
     return [' · ', h('a', { class: 'read-version', href: u, target: '_blank', rel: 'noopener noreferrer' }, t('readVersion')),
-      s.doi ? t('readVersionNote') : ''];
+      s.doi || accepted ? t('readVersionNote') : ''];
   }
 
   // How much of the source the writer read: source.read = {pages: int|null, chars, sections}, on articles

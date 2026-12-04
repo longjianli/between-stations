@@ -28,7 +28,10 @@ One JSON file per article: samples/<id>.json (UTF-8, ensure_ascii=False, indent=
     "related_url": "optional: when the primary source is a blog post that explains a paper, the paper's URL (e.g. https://arxiv.org/abs/2503.14499); else omit",
     "related_title": "optional: that paper's exact title; else omit",
     "read": "pipeline articles: {\"pages\": main-text pages or null, \"chars\": main-text characters, \"sections\": verbatim quotes found, \"url\": the copy that was read} — how much of the source the writer read, and where; omit in samples",
-    "openreview": "AI papers with a public review: {\"url\": \"https://openreview.net/forum?id=...\", \"venue\": as OpenReview shows it, \"reviews\": n, \"responses\": n, \"decision\": optional} — shown as an 「OpenReview 审稿记录」 button; omit otherwise"
+    "tier": "optional: oral | spotlight | poster at NeurIPS, ICML, ICLR — shown after the venue (\"ICML 2025 · Oral\"); else omit",
+    "openreview": "AI papers with an OpenReview forum that has a public review or an acceptance: {\"url\": \"https://openreview.net/forum?id=...\", \"venue\": as OpenReview shows it, \"reviews\": n, \"responses\": n, \"decision\": optional, \"accepted\": optional {\"venue\": \"ICML 2025\", \"tier\": \"oral\" or null}} — shown as an 「OpenReview 审稿记录」 button (「OpenReview 页面」 when there are no reviews or responses); with accepted, venue and venue_short are the accepting venue, not arXiv; omit otherwise",
+    "openreview_checked": "pipeline AI papers: YYYY-MM-DD of the last OpenReview lookup (pipeline/backfill.py looks again weekly until the venue has decided); omit in samples",
+    "openreview_todo": "pipeline only: tries left at a reviewers subsection that is still owed; omit"
   },
   "evidence": "abstract" | "fulltext"   (pipeline articles are always "fulltext" now; "abstract" only on old ones),
   "tags_zh": ["2-3 个中文标签"],

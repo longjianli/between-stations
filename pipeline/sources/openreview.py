@@ -9,6 +9,11 @@ polite pace (its published limits: 20 searches a minute in API 2, 5 in API 1): t
 abstract, when the titles differ), its replies by the title's words within the venue and by the anonymous reviewer
 ids that the authors' responses name. No challenge is answered or worked around. Search does not promise every reply: what was not found is said in the
 material, and a paper with no public review gets no subsection.
+
+The forum also says where the paper ended up ("ICML 2025 oral", "NeurIPS 2026 poster"), reviews public or not (ICML
+before 2025 published none): a paper that came in as an arXiv preprint is then shown with the venue that accepted it. Of the
+forums with the same paper, the accepted one at a main venue wins over a submission still under review, and both over
+a workshop's.
 """
 from __future__ import annotations
 
@@ -157,6 +162,51 @@ def parse_note(raw: dict) -> Note:
                 fields={k: v for k, v in fields.items() if v}, cdate=int(raw.get("cdate") or raw.get("tcdate") or 0))
 
 
+NOT_ACCEPTED = re.compile(r"submi|reject|withdr|review|desk|pending", re.I)   # "ICLR 2027 Conference Submission"
+
+
+def tier_of(*texts: str) -> str | None:
+    """Oral / spotlight / poster, as the venue or the decision says it (ICLR 2023: "notable top 5%" / "top 25%")."""
+    t = " ".join(texts).lower()
+    if "oral" in t or re.search(r"top[\s-]*5\s*%", t):
+        return "oral"
+    if "spotlight" in t or re.search(r"top[\s-]*25\s*%", t):
+        return "spotlight"
+    return "poster" if "poster" in t else None
+
+
+def venue_name(venue: str, group: str) -> str:
+    """"ICML 2025 oral" -> "ICML 2025"; "Accepted by TMLR" -> "TMLR"; from the group when the label says nothing."""
+    label = re.sub(r"(?i)\b(?:notable\s+)?top[\s-]*\d+\s*%", " ", venue)
+    label = re.sub(r"(?i)\baccept(?:ed)?(?:\s+(?:by|to|at))?\b|\b(?:oral|spotlightposter|spotlight|poster|presentation)\b"
+                   r"|\b(?:main\s+)?conference(?:\s+(?:paper|track))?\b|\bmain\s+track\b|\bpaper\b|\([^)]*\)", " ", label)
+    label = " ".join(label.split()).strip(" -·,;:")
+    if not label:
+        m = re.match(r"([A-Za-z]+)\.cc/(\d{4})/", group + "/")
+        label = f"{m.group(1)} {m.group(2)}" if m else group.split("/")[0]
+    return label
+
+
+def acceptance(venue: str, venueid: str, group: str, decision: str = "", labelled: bool = True) -> dict | None:
+    """The venue that accepted the paper, as its own record says: {"venue": "ICML 2025", "tier": "oral"}. None for a
+    submission still under review, a rejected or withdrawn one, and a workshop (not a publication at the venue).
+    The evidence, strongest first: the decision ("Accept (Oral)"); API 2's venueid, which is the venue's group itself
+    once the paper is accepted; the venue label the record carries (API 1), unless it says submitted, rejected or
+    withdrawn. A label made up from the group (labelled=False: the record has none) is no evidence."""
+    if not group or "workshop" in f"{group} {venue}".lower():
+        return None
+    said = venue if labelled and not NOT_ACCEPTED.search(venue) else ""
+    if decision:
+        accepted = decision.strip().lower().startswith("accept")
+    elif venueid:
+        accepted = venueid == group
+    else:
+        accepted = bool(said)
+    if not accepted:
+        return None
+    return {"venue": venue_name(said, group), "tier": tier_of(said, decision)}
+
+
 @dataclass
 class Forum:
     id: str
@@ -166,6 +216,12 @@ class Forum:
     title: str
     cdate: int = 0
     notes: list[Note] = field(default_factory=list)
+    venueid: str = ""           # API 2: the group itself once accepted, ".../Submission" while under review
+    labelled: bool = True       # the venue label is the record's own (not made up from the group)
+
+    @property
+    def accepted(self) -> dict | None:
+        return acceptance(self.venue, self.venueid, self.group, self.decision, self.labelled)
 
     @property
     def url(self) -> str:
@@ -185,10 +241,11 @@ class Forum:
                     or any(n.who in ("Authors", "Area Chair", "Program Chairs") or n.reviewer for n in self.of("comment")))
 
     def summary(self) -> dict:
-        """What the article keeps: the link and what was found."""
+        """What the article keeps: the link, what was found and, once accepted, where."""
         return {"url": self.url, "venue": self.venue, "reviews": len(self.of("review")),
                 "responses": sum(1 for n in self.notes if n.who == "Authors"),
-                **({"decision": self.decision} if self.decision else {})}
+                **({"decision": self.decision} if self.decision else {}),
+                **({"accepted": self.accepted} if self.accepted else {})}
 
     def reviewer_ids(self) -> list[str]:
         """Anonymous reviewer ids: those who signed a note, and those the authors' responses are addressed to (in
@@ -337,10 +394,14 @@ def find_forum(c: Candidate) -> Forum | None:
             if raw.get("id") == c.openreview_id or same_paper(c, title, abstract):
                 group = _venue_group(raw)
                 found.append(Forum(id=str(raw["id"]), api=api, group=group, venue=_venue_label(raw, group),
-                                   title=title, cdate=int(raw.get("cdate") or raw.get("tcdate") or 0)))
+                                   title=title, cdate=int(raw.get("cdate") or raw.get("tcdate") or 0),
+                                   venueid=_val(content.get("venueid")), labelled=bool(_val(content.get("venue")))))
         if found:
-            found.sort(key=lambda f: (f.id == c.openreview_id, bool(hint) and f.group.startswith(hint), f.cdate),
-                       reverse=True)
+            # The one the paper was taken from; then accepted at a main venue, then any main-track forum (a
+            # submission still under review), workshops last; then the venue it came from, then the newest.
+            found.sort(key=lambda f: (f.id == c.openreview_id, f.accepted is not None,
+                                      "workshop" not in f"{f.group} {f.venue}".lower(),
+                                      bool(hint) and f.group.startswith(hint), f.cdate), reverse=True)
             return found[0]
     return None
 
@@ -380,7 +441,8 @@ def gather(f: Forum, deadline: float) -> None:
 
 
 def lookup(c: Candidate) -> Forum | None:
-    """The paper's forum with its public replies, or None when it has no forum or no public review."""
+    """The paper's forum with its public replies, or None when it has no forum, or one with neither a public review
+    nor an acceptance (a submission nobody has reviewed in public yet)."""
     started = time.monotonic()
     f = find_forum(c)
     if f is None:
@@ -390,4 +452,4 @@ def lookup(c: Candidate) -> Forum | None:
     kinds = {k: len(f.of(k)) for k in ("review", "meta", "decision", "rebuttal", "comment")}
     log.info("openreview: %s (%s) · %s · %.0fs", f.url, f.venue,
              ", ".join(f"{v} {k}" for k, v in kinds.items() if v) or "no replies", time.monotonic() - started)
-    return f if f.public_review else None
+    return f if f.public_review or f.accepted else None

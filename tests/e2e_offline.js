@@ -16,6 +16,7 @@
  *   E  archive paging.   F  「再来一篇」 against a mocked GitHub Actions API.
  *   G  「删除这篇」: confirm, undo, hidden everywhere, the removed map synced to feedback.json (mocked), links
  *      to a removed article, the settings list; the 「已通读正文」 line from source.read.
+ *   H  an AI paper OpenReview shows as accepted: 「ICML 2025 · Oral」, 「OpenReview 页面」, the arXiv-copy note.
  *   S  screenshots (optional).
  *   B  offline (server killed + context offline): reload home and article, math + fonts,
  *      random draw skips read articles, feedback queues locally, archive, dark mode.
@@ -1146,6 +1147,59 @@ async function phaseG(browser, base) {
   await ctx.close();
 }
 
+// H. AI papers OpenReview shows as accepted (source.tier, source.openreview.accepted; catalog tier): the venue and
+//    its tier on the card and in the source block (the year once), 「OpenReview 页面」 when the venue published no
+//    reviews, and the note that the copy read was arXiv's (scratch copy of the data).
+async function phaseH(browser, base) {
+  console.log('\nH. accepted AI papers: venue · tier, OpenReview page, arXiv copy');
+  const idx = JSON.parse(JSON.stringify(FIXTURE.index));
+  const ACC = 'sample-llm-collapse';
+  const art = idx.articles.find((a) => a.id === ACC);
+  art.source_url = 'https://arxiv.org/abs/2305.17493';
+  Object.assign(art.source, {
+    venue: 'ICML 2025', venue_short: 'ICML 2025', year: 2025, tier: 'oral', doi: null,
+    read: { pages: 24, chars: 80000, sections: 9, url: 'https://arxiv.org/pdf/2305.17493' },
+    openreview: { url: 'https://openreview.net/forum?id=Icml1', venue: 'ICML 2025 oral', reviews: 0, responses: 0,
+      accepted: { venue: 'ICML 2025', tier: 'oral' } }
+  });
+  Object.assign(idx.catalog.find((c) => c.id === ACC), { venue_short: 'ICML 2025', year: 2025, tier: 'oral' });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  await ctx.route(/\/data\/articles\.json(\?.*)?$/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(idx) }));
+  const page = await ctx.newPage();
+  const errors = [];
+  watchConsole(page, errors);
+
+  await page.goto(base + '#/');
+  await page.waitForSelector('.toc-item[data-id="' + ACC + '"]');
+  check((await textOf(page, '.toc-item[data-id="' + ACC + '"] .toc-venue')) === 'ICML 2025 · Oral',
+    'card: 「ICML 2025 · Oral」 (the year once, then the tier)');
+  await page.goto(base + '#/archive');
+  await page.waitForSelector('.archive .row');
+  check((await page.locator('.archive .row[data-id="' + ACC + '"] .row-venue').textContent()) === 'ICML 2025',
+    'the archive row (from the catalog): ICML 2025, not arXiv');
+  await page.goto(base + '#/a/' + ACC);
+  await page.waitForSelector('.reader-title');
+  const line = await textOf(page, '.source-top .source-venue');
+  check(/^ICML 2025 · Oral/.test(line) && !/2025 · 2025|Oral · 2025/.test(line), 'source block: 「ICML 2025 · Oral」, not followed by the year again: ' + line);
+  check((await textOf(page, '.source-top .btn-openreview')) === 'OpenReview 页面 ↗' &&
+    await page.getAttribute('.source-top .btn-openreview', 'href') === 'https://openreview.net/forum?id=Icml1',
+    'no public review: an 「OpenReview 页面 ↗」 button to the accepted paper\'s forum');
+  check((await textOf(page, '.source-top .read-note')) === '已通读正文 24 页（不含参考文献和附录） · 读的是 arXiv 版（可能和正式发表版略有不同）' &&
+    await page.locator('.source-top a.read-version').count() === 0,
+    'read from arXiv, the page 「阅读原文」 opens: the note says the copy was arXiv\'s (no second link)');
+  await page.click('.reading-bar .mini');
+  await page.waitForFunction(() => document.documentElement.lang === 'en');
+  check((await textOf(page, '.source-top .btn-openreview')) === 'OpenReview page ↗' &&
+    /· read on arXiv \(may differ slightly from the published version\)$/.test(await textOf(page, '.source-top .read-note')),
+    'EN: "OpenReview page ↗", "read on arXiv (may differ slightly from the published version)"');
+  await page.click('.reading-bar .mini');
+  await page.waitForFunction(() => document.documentElement.lang === 'zh-CN');
+
+  const appErrors = errors.filter((e) => !/Failed to load resource: the server responded with a status of (404|409)/.test(e));
+  check(appErrors.length === 0, 'no app errors' + (appErrors.length ? ': ' + appErrors.join(' | ') : ''));
+  await ctx.close();
+}
+
 (async () => {
   const server = await startServer();
   console.log('serving ' + server.base);
@@ -1157,6 +1211,7 @@ async function phaseG(browser, base) {
     await phaseE(browser, server.base);
     await phaseF(browser, server.base);
     await phaseG(browser, server.base);
+    await phaseH(browser, server.base);
     if (WANT_SHOTS) { await screenshots(browser, server.base); }
     await phaseB(a, server);
   } catch (e) {

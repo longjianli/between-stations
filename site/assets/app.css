@@ -549,6 +549,7 @@ a.tool { text-decoration: none; }
   color: var(--meta);
 }
 .source .venue { font-weight: 600; color: var(--text); }
+.source .tier { font-weight: 600; color: var(--text); }
 .source .mode { margin-left: 8px; vertical-align: 1px; }
 .source .label { color: var(--meta); margin-right: 0.5em; }
 .source-title { font-family: var(--serif); font-style: italic; }

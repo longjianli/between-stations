@@ -308,8 +308,11 @@ def acquire(c: Candidate) -> SourceText:
 
 
 def peer_review(c: Candidate, st: SourceText) -> None:
-    """AI papers: the public review on OpenReview (reviews, the authors' responses, the decision), when there is one,
-    for the writer's "what the reviewers said" subsection. Its absence never stops an article."""
+    """AI papers: the paper's OpenReview forum. Its public review (reviews, the authors' responses, the decision), when
+    there is one, is material for the writer's "what the reviewers said" subsection; the record itself (the link, and
+    the venue that accepted the paper) goes with the article. Its absence never stops an article."""
     forum = safe(f"openreview:{c.url}", openreview.lookup, c, default=None)
     if forum is not None:
-        st.reviews, st.openreview = forum.material(), forum.summary()
+        st.openreview = forum.summary()
+        if forum.public_review:
+            st.reviews = forum.material()

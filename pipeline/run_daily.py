@@ -26,7 +26,7 @@ import secrets
 import sys
 from pathlib import Path
 
-from . import config, editor, fulltext, manual, prompts, schedule, store, taste, writer
+from . import backfill, config, editor, fulltext, manual, prompts, schedule, store, taste, writer
 from .candidates import SourceReport, build_pools
 from .llm import Budget, LLMError, LLMStop, OutOfTime, make_client
 from .util import ROOT, iso_utc, log, setup_logging, sha, today_et, truncate, write_json
@@ -169,6 +169,35 @@ def report_stop(reason: str, message: str, *, error: bool = True) -> None:
         print(f"::{'error' if error else 'warning'} title=Stopped early ({reason})::{text}", flush=True)
 
 
+def run_reviews(args, dry: bool) -> int:
+    """--reviews: bring the OpenReview record of the AI papers on the site up to date (pipeline/backfill.py)."""
+    seed = args.seed or (secrets.randbelow(2**31 - 2) + 1)
+    try:
+        llm = make_client(args.mock, seed)
+        if not llm.mock:
+            llm.model
+    except LLMStop as e:
+        report_stop(e.reason, str(e))
+        return 2
+    except LLMError as e:
+        log.error("%s", e)
+        return 2
+    llm.budget = Budget(args.budget_min or config.RUN_BUDGET_MIN["reviews"])
+    try:
+        rows = backfill.run(llm, dry=dry, time_ok=lambda: llm.budget.left() > 240)
+    except LLMStop as e:
+        report_stop(e.reason, str(e))
+        return 2
+    lines = ["## Between Stations · OpenReview for the AI papers on the site", "",
+             "| article | paper | OpenReview |", "|---|---|---|"]
+    lines += [f"| {r['id']} | {r['title']} | {r['status']} |" for r in rows] or ["| – | nothing due | – |"]
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n\n" + llm.usage.summary() + "\n")
+    log.info(llm.usage.summary())
+    return 0
+
+
 def run_add(args, dry: bool) -> int:
     """The reader's named papers (--add): each is written from its complete text, exactly like a picked candidate,
     and added to the latest edition. A paper already on the site is skipped; one the reader removed earlier may
@@ -301,6 +330,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--add", metavar="PAPERS",
                     help='papers the reader names, added to the latest edition: "TOPIC ID [PDF_URL]", several '
                          'separated by ";" (ID: DOI, arXiv id or OpenAlex id; see pipeline/manual.py)')
+    ap.add_argument("--reviews", action="store_true",
+                    help="only bring the OpenReview record of the AI papers on the site up to date: the venue that "
+                         "accepted them, the forum link, the reviewers subsection (pipeline/backfill.py)")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args(argv)
     setup_logging(args.verbose)
@@ -312,6 +344,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.add:
         return run_add(args, dry)
+    if args.reviews:
+        return run_reviews(args, dry)
 
     extra = max(0, min(args.extra, config.EXTRA_MAX))
     # The clock starts now, so slow sources count against the budget too.
@@ -423,6 +457,14 @@ def main(argv: list[str] | None = None) -> int:
     store.remember(history, articles)
     store.save_history(history)
     log.info("published: %s", store.summarize_index(index))
+    if not extra and not stopped:
+        # The AI papers already on the site: venues that have decided since, reviews made public since.
+        try:
+            backfill.run(llm, time_ok=lambda: llm.budget.left() > 600)
+        except LLMStop as e:
+            log.warning("OpenReview update of earlier articles stopped: %s", e)
+        except Exception as e:                      # never at the cost of the edition, which is saved already
+            log.warning("OpenReview update of earlier articles failed: %s: %s", type(e).__name__, e)
     return 0
 
 

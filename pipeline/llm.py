@@ -453,6 +453,14 @@ class MockClaude:
             return {"preferences": "偏好有清晰统计直觉与反直觉结论的文章。", "dislikes": "不喜欢纯工程调参与产品新闻。"}
         if "zh" in props:
             return mock_article(messages)
+        if "review_zh" in props:
+            return {"review_zh": config.REVIEW_HEADINGS["zh"] + "\n（模拟）审稿人肯定了问题的新意，也质疑了实验的范围；"
+                                 "作者补充了实验作为回应，并说明了结论在哪些设定下成立。这一段只用于离线测试，"
+                                 "不对应任何真实的审稿记录。",
+                    "review_en": config.REVIEW_HEADINGS["en"] + "\n(Mock) The reviewers liked the question and doubted the "
+                                 "scope of the experiments; the authors answered with more experiments and said where "
+                                 "the conclusion holds. This paragraph is for offline tests only and reports no real "
+                                 "review."}
         raise LLMError(f"mock: unknown schema for {purpose}")
 
     def research(self, prompt: str, *, system: str) -> tuple[str, list[str]]:

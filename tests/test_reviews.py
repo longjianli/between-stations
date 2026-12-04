@@ -20,6 +20,7 @@ from pipeline.http import FetchError  # noqa: E402
 from pipeline.llm import MockClaude  # noqa: E402
 from pipeline.models import Candidate  # noqa: E402
 from pipeline.sources import openreview as orv  # noqa: E402
+from pipeline.util import today_et  # noqa: E402
 
 GROUP = "ICLR.cc/2027/Conference"
 FORUM = "DhZoJjdjzK"
@@ -179,6 +180,96 @@ class Lookup(unittest.TestCase):
         self.assertEqual(sorted(n.id for n in f.notes), ["ans1", "ans2", "rev1", "sum1"])
 
 
+def submission(nid: str, group: str, venue: str | None = None, venueid: str | None = None, cdate: int = 0) -> dict:
+    """A paper's own record (API 2) at a venue, as the forum search returns it."""
+    content = {"title": {"value": TITLE}, "abstract": {"value": ABSTRACT}}
+    if venue is not None:
+        content["venue"] = {"value": venue}
+    if venueid is not None:
+        content["venueid"] = {"value": venueid}
+    return {"id": nid, "forum": nid, "replyto": None, "cdate": cdate, "domain": group,
+            "invitations": [f"{group}/-/Submission"], "signatures": [f"{group}/Submission1/Authors"], "content": content}
+
+
+ICML = "ICML.cc/2025/Conference"
+WORKSHOP = "ICLR.cc/2025/Workshop/FM-Wild"
+ICML_ORAL = submission("Icml1", ICML, "ICML 2025 oral", ICML, cdate=5)
+AT_WORKSHOP = submission("Wk1", WORKSHOP, "ICLR 2025 FM-Wild Workshop", WORKSHOP, cdate=9)
+UNDER_REVIEW = submission("Sub1", GROUP, "ICLR 2027 Conference Submission", f"{GROUP}/Submission", cdate=7)
+
+
+def forum_search(*forums: dict):
+    """OpenReview's search with these forums and no replies at all (a venue that publishes no reviews)."""
+    def search(api: int, term: str, *, source: str, **kw: object) -> list[dict]:
+        return list(forums) if source == "forum" and api == 2 else []
+    return search
+
+
+class Acceptance(unittest.TestCase):
+    """Where a paper ended up, from its own OpenReview record."""
+
+    def test_accepted(self) -> None:
+        a = orv.acceptance
+        self.assertEqual(a("ICML 2025 oral", ICML, ICML), {"venue": "ICML 2025", "tier": "oral"})
+        self.assertEqual(a("NeurIPS 2026 poster", "NeurIPS.cc/2026/Conference", "NeurIPS.cc/2026/Conference"),
+                         {"venue": "NeurIPS 2026", "tier": "poster"})
+        self.assertEqual(a("NeurIPS 2024 spotlightposter", "NeurIPS.cc/2024/Conference", "NeurIPS.cc/2024/Conference"),
+                         {"venue": "NeurIPS 2024", "tier": "spotlight"})
+        self.assertEqual(a("ICLR 2023 notable top 5%", "ICLR.cc/2023/Conference", "ICLR.cc/2023/Conference"),
+                         {"venue": "ICLR 2023", "tier": "oral"})
+        self.assertEqual(a("NeurIPS 2023 Main Conference Track Oral", "NeurIPS.cc/2023/Conference",
+                           "NeurIPS.cc/2023/Conference"), {"venue": "NeurIPS 2023", "tier": "oral"})
+        self.assertEqual(a("Accepted by TMLR", "TMLR", "TMLR"), {"venue": "TMLR", "tier": None})
+        self.assertEqual(a("ICLR 2019 Conference Paper", "", "ICLR.cc/2019/Conference"),       # API 1: the label
+                         {"venue": "ICLR 2019", "tier": None})
+        # the decision is out before the label changes: the decision wins, the name comes from the group
+        self.assertEqual(a("ICLR 2027 Conference Submission", f"{GROUP}/Submission", GROUP, "Accept (Poster)"),
+                         {"venue": "ICLR 2027", "tier": "poster"})
+
+    def test_not_accepted(self) -> None:
+        a = orv.acceptance
+        self.assertIsNone(a("ICLR 2027 Conference Submission", f"{GROUP}/Submission", GROUP))        # under review
+        self.assertIsNone(a("ICLR 2026 Conference Withdrawn Submission", "ICLR.cc/2026/Conference/Withdrawn_Submission",
+                            "ICLR.cc/2026/Conference"))
+        self.assertIsNone(a("ICLR 2027 Conference Submission", "", GROUP, "Reject"))
+        self.assertIsNone(a("Submitted to ICLR 2019", "", "ICLR.cc/2019/Conference"))
+        self.assertIsNone(a("ICLR 2018", "", "ICLR.cc/2018/Conference", "Invite to Workshop Track", labelled=False))
+        self.assertIsNone(a("ICLR 2025 FM-Wild Workshop", WORKSHOP, WORKSHOP))                     # not the venue
+        self.assertIsNone(a("TMLR", "TMLR/Under_Review", "TMLR"))
+        self.assertIsNone(a("ICLR 2027", "", GROUP, labelled=False))     # a label made up from the group says nothing
+
+
+class ForumChoice(unittest.TestCase):
+    def test_accepted_at_a_main_venue_first_workshops_last(self) -> None:
+        with mock.patch.object(orv, "_search", forum_search(AT_WORKSHOP, UNDER_REVIEW, ICML_ORAL)):
+            self.assertEqual(orv.find_forum(paper()).id, "Icml1")                  # older, but accepted
+            self.assertEqual(orv.find_forum(paper(openreview_id="Wk1")).id, "Wk1")  # the reader's link still wins
+        with mock.patch.object(orv, "_search", forum_search(AT_WORKSHOP, UNDER_REVIEW)):
+            self.assertEqual(orv.find_forum(paper()).id, "Sub1")                   # main track before a workshop
+        with mock.patch.object(orv, "_search", forum_search(AT_WORKSHOP)):
+            self.assertEqual(orv.find_forum(paper()).id, "Wk1")
+
+    def test_accepted_without_public_reviews(self) -> None:
+        with mock.patch.object(orv, "_search", forum_search(ICML_ORAL)):
+            f = orv.lookup(paper())
+        self.assertIsNotNone(f)                  # no public review: the acceptance alone is worth keeping
+        self.assertFalse(f.public_review)
+        self.assertEqual(f.summary(), {"url": "https://openreview.net/forum?id=Icml1", "venue": "ICML 2025 oral",
+                                       "reviews": 0, "responses": 0,
+                                       "accepted": {"venue": "ICML 2025", "tier": "oral"}})
+        with mock.patch.object(orv, "_search", forum_search(UNDER_REVIEW)):
+            self.assertIsNone(orv.lookup(paper()))                                 # nothing public, nothing decided
+
+    def test_peer_review_keeps_the_record_without_material(self) -> None:
+        f = orv.Forum(id="Icml1", api=2, group=ICML, venue="ICML 2025 oral", title=TITLE, venueid=ICML)
+        st = SourceText(kind="paper", body="Main text. " * 1000, complete=True)
+        with mock.patch.object(orv, "lookup", lambda c: f):
+            fulltext.peer_review(paper(), st)
+        self.assertEqual(st.openreview["accepted"], {"venue": "ICML 2025", "tier": "oral"})
+        self.assertEqual(st.reviews, "")                                           # no subsection to write
+        self.assertNotIn("公开审稿记录", st.compose())
+
+
 class AcquireAttachesReviews(unittest.TestCase):
     def acquire(self, c: Candidate, forum: orv.Forum | None) -> tuple[SourceText, list]:
         calls = []
@@ -233,6 +324,41 @@ class Writer(unittest.TestCase):
         art = write(paper(), SourceText(kind="paper", body=BODY, complete=True, pages=20))
         self.assertNotIn(config.REVIEW_HEADINGS["zh"], art["zh"]["detailed"])
         self.assertNotIn("openreview", art["source"])
+        self.assertEqual(art["source"]["openreview_checked"], today_et().isoformat())   # looked up: not again today
+        self.assertEqual((art["source"]["venue"], art["source"].get("tier")), ("arXiv", None))
+
+    def test_an_arxiv_paper_shown_with_the_venue_that_accepted_it(self) -> None:
+        record = {"url": "https://openreview.net/forum?id=Icml1", "venue": "ICML 2025 oral", "reviews": 0,
+                  "responses": 0, "accepted": {"venue": "ICML 2025", "tier": "oral"}}
+        art = write(paper(), SourceText(kind="paper", body=BODY, complete=True, pages=20, openreview=record,
+                                        url="https://arxiv.org/pdf/2611.10110"))
+        s = art["source"]
+        self.assertEqual((s["venue"], s["venue_short"], s["tier"]), ("ICML 2025", "ICML 2025", "oral"))
+        self.assertEqual(s["openreview"], record)
+        self.assertEqual(s["read"]["url"], "https://arxiv.org/pdf/2611.10110")      # what was read stays said
+        self.assertNotIn(config.REVIEW_HEADINGS["zh"], art["zh"]["detailed"])      # no public review: no subsection
+
+    def test_a_venue_tier_from_the_source(self) -> None:
+        c = paper(url="https://openreview.net/forum?id=abc", venue="NeurIPS 2025", venue_short="NeurIPS 2025",
+                  tier="spotlight", source_key="neurips")
+        art = write(c, SourceText(kind="paper", body=BODY, complete=True, pages=20))
+        self.assertEqual((art["source"]["venue_short"], art["source"]["tier"]), ("NeurIPS 2025", "spotlight"))
+        econ = write(paper(topic="econ"), SourceText(kind="paper", body=BODY, complete=True, pages=20))
+        if econ is not None:
+            self.assertNotIn("openreview_checked", econ["source"])                 # AI papers only
+
+    def test_apply_review_record(self) -> None:
+        s = {"venue": "arXiv", "venue_short": "arXiv"}
+        writer.apply_review_record(s, None, "2030-01-02")
+        self.assertEqual(s, {"venue": "arXiv", "venue_short": "arXiv", "openreview_checked": "2030-01-02"})
+        under = {"url": "https://openreview.net/forum?id=Sub1", "venue": "ICLR 2027 Conference Submission",
+                 "reviews": 4, "responses": 6}
+        writer.apply_review_record(s, under, "2030-01-03")
+        self.assertEqual((s["venue"], s["openreview"], s["openreview_checked"]), ("arXiv", under, "2030-01-03"))
+        accepted = {**under, "venue": "ICLR 2027 Poster", "decision": "Accept (Poster)",
+                    "accepted": {"venue": "ICLR 2027", "tier": "poster"}}
+        writer.apply_review_record(s, accepted, "2030-02-01")
+        self.assertEqual((s["venue"], s["venue_short"], s["tier"]), ("ICLR 2027", "ICLR 2027", "poster"))
 
 
 class Checks(unittest.TestCase):

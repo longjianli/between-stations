@@ -99,8 +99,9 @@ EFFORT = {
     "editor": _env("BS_EFFORT_EDITOR", "medium"),
     "research": _env("BS_EFFORT_RESEARCH", "medium"),
     "writer": _env("BS_EFFORT_WRITER", "high"),
+    "reviews": _env("BS_EFFORT_WRITER", "high"),       # the reviewers subsection added to an article on the site
 }
-MAX_TOKENS = {"taste": 4000, "editor": 8000, "research": 16000, "writer": 64000}
+MAX_TOKENS = {"taste": 4000, "editor": 8000, "research": 16000, "writer": 64000, "reviews": 8000}
 USE_SERVER_FALLBACK = _env("BS_FALLBACKS", "1") != "0"   # fallbacks="default" (beta): survive overloads
 ENABLE_WEB_RESEARCH = _env("BS_WEB_RESEARCH", "1") != "0"
 RESEARCH_BELOW_CHARS = 6000          # posts shorter than this get the web-verification step
@@ -123,8 +124,9 @@ MAX_CANDIDATE_ATTEMPTS = 4           # per slot: if a pick fails (no full text, 
 # Time limits. A slow or overloaded API, or a used-up plan, must end a run quickly instead of holding it (and
 # the 「再来一篇」 spinner) for an hour: every LLM call has a cap, and the whole run has a budget. Typical times:
 # editor ~10 s, research ~1.5 min, writer ~2-5 min, so the caps leave ample room for a slow day.
-LLM_CALL_TIMEOUT = {"taste": 300, "editor": 360, "research": 600, "writer": 900}   # seconds per call
-RUN_BUDGET_MIN = {"daily": 105, "extra": 28, "add": 50}   # minutes; the workflow step's own timeout is a little longer
+LLM_CALL_TIMEOUT = {"taste": 300, "editor": 360, "research": 600, "writer": 900, "reviews": 600}   # seconds per call
+RUN_BUDGET_MIN = {"daily": 105, "extra": 28, "add": 50, "reviews": 40}   # minutes; the workflow step's own timeout is a
+                                                                          # little longer
 MIN_SECONDS_FOR_ARTICLE = 300        # don't start on another candidate with less time than this left
 CLI_MAX_RETRIES = 3                  # Claude Code's own API retries per call (its default of 10 can take 30 min)
 
@@ -136,6 +138,12 @@ DETAILED_HEADINGS = {
 # Papers: a short subsection of the detailed version on what the earlier literature did and what this paper adds
 # (the reader asked for it), inside section 1.
 LITERATURE_HEADINGS = {"zh": "### 已有文献与本文贡献", "en": "### Prior Work and Contribution"}
+# AI papers already on the site (pipeline/backfill.py): their OpenReview record is looked up again every
+# REVIEW_RECHECK_DAYS until the venue has decided (accepted, or a decision), for at most REVIEW_GIVE_UP_DAYS after the
+# article; at most REVIEW_WRITES_PER_RUN reviewers subsections are written per run (one Claude call each).
+REVIEW_RECHECK_DAYS = 7
+REVIEW_GIVE_UP_DAYS = 180
+REVIEW_WRITES_PER_RUN = 6
 # AI papers with a public review on OpenReview: what the reviewers said and how the authors answered (section 4).
 REVIEW_HEADINGS = {"zh": "### 审稿人怎么看（OpenReview）", "en": "### What the Reviewers Said (OpenReview)"}
 READ_END_FRACTION = 0.85             # the writer's last verbatim quote must come from the final 15% of the text

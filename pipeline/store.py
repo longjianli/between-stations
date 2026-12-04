@@ -83,6 +83,8 @@ def catalog_entry(a: dict) -> dict:
         "title_en": (a.get("en") or {}).get("title"),
         "shard": _shard_key(a),
     }
+    if src.get("tier"):
+        entry["tier"] = src["tier"]          # "NeurIPS 2026 · Poster" on the card
     if a.get("sample"):
         entry["sample"] = True
     if a.get("extra"):

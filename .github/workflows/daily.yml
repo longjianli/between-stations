@@ -9,7 +9,8 @@
 #
 # Manual run: Actions > Daily edition > Run workflow, then pick an action. The reader's 「再来一篇」 button
 # starts the same thing through the API (action extra), with the fine-grained token saved on the phone.
-# Action add writes the papers named in the "papers" input and adds them to the latest edition.
+# Action add writes the papers named in the "papers" input and adds them to the latest edition. Action reviews
+# brings the OpenReview record of the AI papers on the site up to date (the daily run does it too, after the edition).
 # Pushes that change the site itself (site/**) are deployed without generating anything. The reader's
 # feedback.json commits do not match these paths, so they never trigger a run.
 
@@ -23,9 +24,9 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "publish = 生成今天这一期（已有则跳过）并部署；extra = 给最新一期再加 1 篇（主题见 topic）；regenerate = 重写今天这一期；dry-run = 试跑不发布（结果在 Artifacts）；deploy-only = 只重新部署网站；add = 把 papers 里指定的论文写成文章，加进最新一期"
+        description: "publish = 生成今天这一期（已有则跳过）并部署；extra = 给最新一期再加 1 篇（主题见 topic）；regenerate = 重写今天这一期；dry-run = 试跑不发布（结果在 Artifacts）；deploy-only = 只重新部署网站；add = 把 papers 里指定的论文写成文章，加进最新一期；reviews = 给网站上已有的 AI 论文补上 OpenReview（录用的会议、论坛链接，有公开审稿时补写「审稿人怎么看」）"
         type: choice
-        options: [publish, extra, regenerate, dry-run, deploy-only, add]
+        options: [publish, extra, regenerate, dry-run, deploy-only, add, reviews]
         default: publish
       topic:
         description: "extra 的主题：any = 随机；classic = 统计或经济的经典论文（10 年以上）；stat / econ / llm"
@@ -114,10 +115,10 @@ jobs:
       - name: Run the pipeline
         id: pipeline
         if: steps.gate.outputs.run == 'true'
-        # The pipeline keeps its own time budget (28 min for an extra article, 50 for named papers, 105 for an
-        # edition) and stops early, with a reason, when Claude is slow, the plan's usage limit is reached or
-        # sign-in fails.
-        timeout-minutes: ${{ inputs.action == 'extra' && 35 || inputs.action == 'add' && 60 || 115 }}
+        # The pipeline keeps its own time budget (28 min for an extra article, 50 for named papers, 40 for the
+        # OpenReview update, 105 for an edition) and stops early, with a reason, when Claude is slow, the plan's
+        # usage limit is reached or sign-in fails.
+        timeout-minutes: ${{ inputs.action == 'extra' && 35 || inputs.action == 'add' && 60 || inputs.action == 'reviews' && 50 || 115 }}
         env:
           ACTION: ${{ inputs.action || 'scheduled' }}
           MODE: ${{ steps.gate.outputs.mode }}
@@ -145,6 +146,7 @@ jobs:
             publish)    python -m pipeline.run_daily ;;
             extra)      python -m pipeline.run_daily --extra 1 --topic "$TOPIC" ;;
             add)        python -m pipeline.run_daily --add "$PAPERS" ;;
+            reviews)    python -m pipeline.run_daily --reviews ;;
             regenerate) python -m pipeline.run_daily --force ;;
             dry-run)    python -m pipeline.run_daily --dry-run --out build/dry-run.json ;;
           esac
@@ -197,6 +199,8 @@ jobs:
             git commit -q -m "Extra article ($TOPIC) for the latest edition"
           elif [ "$ACTION" = "add" ]; then
             git commit -q -m "The reader's papers for the latest edition"
+          elif [ "$ACTION" = "reviews" ]; then
+            git commit -q -m "OpenReview for the AI papers on the site"
           else
             git commit -q -m "Edition $(TZ=America/New_York date +%F)"
           fi
