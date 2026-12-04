@@ -149,8 +149,21 @@
         "t:636f53d3478f5cf0",
         "url:doi.org/10.1080/01621459.2015.1108848"
       ]
+    },
+    {
+      "id": "20261204-llm-c2c945",
+      "date": "2026-12-04",
+      "topic": "llm",
+      "title": "Negation Neglect: When models fail to learn negations in training",
+      "source_url": "https://arxiv.org/abs/2605.13829",
+      "keys": [
+        "arxiv:2605.13829",
+        "doi:10.48550/arxiv.2605.13829",
+        "t:f812fa1e880e5414",
+        "url:arxiv.org/abs/2605.13829"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-04T17:33:23Z"
+  "updated_at": "2026-12-04T18:07:03Z"
 }
