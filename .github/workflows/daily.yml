@@ -58,7 +58,11 @@ jobs:
       changed: ${{ steps.commit.outputs.changed }}
       sha: ${{ steps.commit.outputs.sha }}
     steps:
+      # The branch as it is now, not the commit the run was started on: a run that waited for another one (the
+      # concurrency group below) must build on the articles that run just pushed, or both edit the same edition.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
 
       - name: Schedule gate (05:00 New York, once a day)
         id: gate
@@ -205,7 +209,11 @@ jobs:
             fi
             echo "Push rejected (attempt $attempt); rebasing onto the latest $GITHUB_REF_NAME"
             sleep $((attempt * 5))
-            git pull -q --rebase origin "$GITHUB_REF_NAME"
+            if ! git pull -q --rebase origin "$GITHUB_REF_NAME"; then
+              git rebase --abort || true
+              echo "::error::The new articles conflict with a change pushed to $GITHUB_REF_NAME meanwhile (another run's articles?); nothing was published, run it again"
+              exit 1
+            fi
           done
           echo "::error::Could not push the new edition after 5 attempts"
           exit 1
