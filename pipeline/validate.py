@@ -8,10 +8,12 @@ one or two revisions, and drops the candidate if hard problems remain.
 from __future__ import annotations
 
 import json
+import math
 import re
 import shutil
 import subprocess
-from dataclasses import dataclass
+import unicodedata
+from dataclasses import dataclass, field
 
 from . import config
 from .util import ROOT, log
@@ -121,6 +123,19 @@ def fix_headings(text: str, lang: str) -> str:
     return "\n".join(lines)
 
 
+def fix_literature_heading(text: str, lang: str) -> str:
+    """Canonicalize the "prior work and contribution" subheading when the model wrote a close variant."""
+    canon = config.LITERATURE_HEADINGS[lang]
+    words = ("文献", "贡献") if lang == "zh" else ("prior", "contribution")
+
+    def fix(m: re.Match) -> str:
+        line = m.group(0)
+        low = line.lower()
+        return canon if line.strip() != canon and all(w in low for w in words) and len(line) < 60 else line
+
+    return re.sub(r"^#{3,4}\s.*$", fix, text, flags=re.M)
+
+
 def clean_article_text(article: dict) -> None:
     for key in ("tags_zh", "tags_en"):
         if isinstance(article.get(key), list):
@@ -132,7 +147,7 @@ def clean_article_text(article: dict) -> None:
             if block.get(depth):
                 block[depth] = sanitize_md(block[depth])
         if block.get("detailed"):
-            block["detailed"] = fix_headings(block["detailed"], lang)
+            block["detailed"] = fix_literature_heading(fix_headings(block["detailed"], lang), lang)
         for k in ("title", "summary"):
             if block.get(k):
                 block[k] = re.sub(r"\s+", " ", sanitize_md(block[k])).strip().strip("#").strip()
@@ -284,3 +299,152 @@ def check(article: dict, source_text: str | None, *, expected_topic: str | None 
 
 def hard_failures(problems: list[Problem]) -> list[Problem]:
     return [p for p in problems if p.hard]
+
+
+# --------------------------------------------------------------------------- reading coverage
+#
+# The reader's rule: the writer reads the whole main text before writing. It proves it with reading notes that
+# quote every section verbatim; the quotes are found in the text, and together they must reach every part of it
+# (the text is cut into equal segments) and its final 15%.
+
+def _normalize_with_map(text: str) -> tuple[str, list[int]]:
+    """Lowercase letters and digits only, with the offset of each in the original text."""
+    out: list[str] = []
+    where: list[int] = []
+    for i, ch in enumerate(text):
+        for c in unicodedata.normalize("NFKD", ch).lower():
+            if c.isalnum():
+                out.append(c)
+                where.append(i)
+    return "".join(out), where
+
+
+def _norm(text: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", text or "").lower() if c.isalnum())
+
+
+def coverage_segments(n_chars: int, kind: str) -> int:
+    if kind == "paper":
+        return max(3, min(12, math.ceil(n_chars / 12000)))
+    return max(2, min(6, math.ceil(n_chars / 6000)))
+
+
+def min_reading_notes(n_chars: int, kind: str) -> int:
+    k = coverage_segments(n_chars, kind)
+    return max(k, 5) if kind == "paper" else k
+
+
+def _find(needle: str, hay: str, start: int) -> int:
+    """First occurrence at or after start (the notes follow the text's order), else anywhere."""
+    i = hay.find(needle, start)
+    return i if i >= 0 else hay.find(needle)
+
+
+def locate(quote: str, norm_body: str, where: list[int], start: int = 0) -> int | None:
+    """Offset in the original text where a verbatim quote starts. Spacing, punctuation, ligatures and case are
+    ignored; a quote with a slip in one word still counts through a run of 6-8 exact words. A phrase that occurs
+    more than once is looked for after `start` (in normalized characters) first."""
+    hit = _locate(quote, norm_body, start)
+    return where[hit] if hit is not None else None
+
+
+def _locate(quote: str, norm_body: str, start: int = 0) -> int | None:
+    q = _norm(quote)
+    if len(q) < 16:
+        return None                                  # too short to prove anything
+    i = _find(q, norm_body, start)
+    if i >= 0:
+        return i
+    words = [w for w in (_norm(x) for x in re.split(r"\s+", quote or "")) if w]
+    size = 8 if len(words) >= 10 else 6
+    for k in range(0, len(words) - size + 1):
+        run = "".join(words[k:k + size])
+        if len(run) >= 24:
+            i = _find(run, norm_body, start)
+            if i >= 0:
+                return i
+    return None
+
+
+@dataclass
+class Coverage:
+    segments: int
+    covered: set[int] = field(default_factory=set)
+    quotes: int = 0
+    found: int = 0
+    missing: list[str] = field(default_factory=list)
+    last: float = 0.0                                # farthest point a quote reached (0..1)
+
+    @property
+    def complete(self) -> bool:
+        return len(self.covered) == self.segments and self.last >= config.READ_END_FRACTION
+
+    def summary(self) -> str:
+        return (f"{self.found}/{self.quotes} quotes found, {len(self.covered)}/{self.segments} parts covered, "
+                f"read to {self.last:.0%}")
+
+
+def reading_coverage(notes: dict | None, body: str, kind: str) -> Coverage:
+    cov = Coverage(coverage_segments(len(body), kind))
+    norm_body, where = _normalize_with_map(body)
+    cursor = 0
+    for item in (notes or {}).get("sections") or []:
+        q = str((item or {}).get("quote") or "").strip()
+        if not q:
+            continue
+        cov.quotes += 1
+        hit = _locate(q, norm_body, cursor)
+        if hit is None:
+            cov.missing.append(q[:140])
+            continue
+        cursor = hit + 1
+        pos = where[hit]
+        cov.found += 1
+        frac = pos / max(1, len(body))
+        cov.covered.add(min(cov.segments - 1, int(frac * cov.segments)))
+        cov.last = max(cov.last, frac)
+    return cov
+
+
+def _snippet(body: str, pos: int, words: int = 12) -> str:
+    m = re.search(r"\s", body[pos:pos + 200])
+    start = pos + (m.end() if m and pos else 0)
+    return " ".join(body[start:start + 400].split()[:words])
+
+
+def reading_problems(notes: dict | None, body: str, kind: str) -> tuple[list[Problem], Coverage]:
+    cov = reading_coverage(notes, body, kind)
+    probs: list[Problem] = []
+    n = max(1, len(body))
+    gaps = [i for i in range(cov.segments) if i not in cov.covered]
+    if gaps:
+        parts = "；".join(f"第 {i + 1}/{cov.segments} 部分（从“{_snippet(body, i * n // cov.segments)}”开始）"
+                         for i in gaps[:8])
+        probs.append(Problem(f"reading_notes 没有覆盖正文的这些部分：{parts}。请回到原文把这些部分从头读完，每部分至少补一条"
+                             "逐字引文和笔记；读完后若发现文章需要补充或修正，一并修改。"))
+    elif cov.last < config.READ_END_FRACTION:
+        probs.append(Problem(f"reading_notes 最远只读到正文约 {cov.last:.0%} 处。请读完正文的结尾部分（结论或最后一节），"
+                             "补一条来自那里的逐字引文和笔记。"))
+    if cov.missing:
+        probs.append(Problem("这些 quote 在正文里找不到逐字原文（请从正文逐字复制原句，不要改写、翻译或拼接）："
+                             + " / ".join(f"“{q}”" for q in cov.missing[:5]), hard=False))
+    if kind == "paper" and not all(str((notes or {}).get(k) or "").strip() for k in ("prior_work", "contribution")):
+        probs.append(Problem("reading_notes 的 prior_work 和 contribution 不能为空", hard=False))
+    return probs, cov
+
+
+def literature_problems(article: dict) -> list[Problem]:
+    """Papers: the detailed versions carry the "prior work and contribution" subsection inside section 1."""
+    probs: list[Problem] = []
+    for lang in ("zh", "en"):
+        text = (article.get(lang) or {}).get("detailed") or ""
+        head = config.LITERATURE_HEADINGS[lang]
+        lines = text.split("\n")
+        h2 = [i for i, line in enumerate(lines) if line.startswith("## ")]
+        hit = [i for i, line in enumerate(lines) if line.strip() == head]
+        if not hit:
+            probs.append(Problem(f"{lang}.detailed_md 的第一节里缺少小标题“{head}”：用 2–4 句话讲清已有文献做了什么、"
+                                 "这篇论文补上了什么（依据 reading_notes 的 prior_work 和 contribution）"))
+        elif len(h2) >= 2 and hit[0] > h2[1]:
+            probs.append(Problem(f"{lang}.detailed_md 的“{head}”应放在第一节里", hard=False))
+    return probs

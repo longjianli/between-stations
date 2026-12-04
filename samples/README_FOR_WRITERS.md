@@ -26,9 +26,10 @@ One JSON file per article: samples/<id>.json (UTF-8, ensure_ascii=False, indent=
     "pdf_url": null,
     "origin": "sample",
     "related_url": "optional: when the primary source is a blog post that explains a paper, the paper's URL (e.g. https://arxiv.org/abs/2503.14499); else omit",
-    "related_title": "optional: that paper's exact title; else omit"
+    "related_title": "optional: that paper's exact title; else omit",
+    "read": "pipeline articles: {\"pages\": main-text pages or null, \"chars\": main-text characters, \"sections\": verbatim quotes found} — how much of the source the writer read; omit in samples"
   },
-  "evidence": "abstract" | "fulltext",
+  "evidence": "abstract" | "fulltext"   (pipeline articles are always "fulltext" now; "abstract" only on old ones),
   "tags_zh": ["2-3 个中文标签"],
   "tags_en": ["2-3 English tags"],
   "zh": {"title": "...", "summary": "两句话导语", "accessible": "markdown", "detailed": "markdown"},
@@ -39,6 +40,8 @@ One JSON file per article: samples/<id>.json (UTF-8, ensure_ascii=False, indent=
 
 Markdown rules for the four bodies:
 - Never repeat the article title as a heading; no H1. Use "## " for section headings ("### " allowed inside).
+- Papers (pipeline articles): section 1 of each detailed version holds the subsection "### 已有文献与本文贡献" /
+  "### Prior Work and Contribution" (2-4 sentences: what earlier work did, what this paper adds).
 - detailed versions MUST use exactly these four headings, in order:
   zh: "## 一、研究设定与核心痛点" / "## 二、核心机制与关键细节" / "## 三、实证结果或关键案例" / "## 四、核心假设、边界与延伸"
   en: "## 1. Setup and Core Question" / "## 2. Mechanism and Key Details" / "## 3. Empirical Evidence or Key Case" / "## 4. Assumptions, Limits, and Implications"

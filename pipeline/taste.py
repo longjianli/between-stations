@@ -35,8 +35,26 @@ def _remote_feedback() -> dict | None:
         return None
 
 
+_feedback_cache: dict | None = None
+
+
+def load_feedback() -> dict:
+    """The reader's feedback.json (remote when FEEDBACK_REPO is set, else this repository's), read once per run."""
+    global _feedback_cache
+    if _feedback_cache is None:
+        data = _remote_feedback() or read_json(FEEDBACK, {}) or {}
+        _feedback_cache = data if isinstance(data, dict) else {}
+    return _feedback_cache
+
+
+def load_removed() -> dict[str, dict]:
+    """Articles the reader deleted in the app: {id: {"on": true|false, "ts", "title", "topic", "date"}}."""
+    removed = load_feedback().get("removed") or {}
+    return {k: v for k, v in removed.items() if isinstance(v, dict)} if isinstance(removed, dict) else {}
+
+
 def load_events() -> list[dict]:
-    data = _remote_feedback() or read_json(FEEDBACK, {}) or {}
+    data = load_feedback()
     events = data.get("events", []) if isinstance(data, dict) else []
     return [e for e in events if isinstance(e, dict) and e.get("vote") in ("like", "dislike") and e.get("article_id")]
 

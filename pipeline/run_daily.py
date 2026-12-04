@@ -7,6 +7,9 @@
     python -m pipeline.run_daily --extra 1 --topic llm  # the reader's 「再来一篇」: add one article to the
                                                       # latest edition (any = random topic, classic = a
                                                       # stat/econ paper at least CLASSIC_MIN_AGE years old)
+    python -m pipeline.run_daily --removals-only      # only delete what the reader removed in the app
+
+Every real run first deletes the articles the reader removed in the app (feedback.json "removed").
 
 Every run has a time budget (config.RUN_BUDGET_MIN, or --budget-min): a slow API, a used-up plan or a failed
 sign-in ends it early with a reason code (GitHub step output `stop`, shown by the reader's 「再来一篇」).
@@ -24,6 +27,20 @@ from . import config, editor, fulltext, prompts, schedule, store, taste, writer
 from .candidates import SourceReport, build_pools
 from .llm import Budget, LLMError, LLMStop, OutOfTime, make_client
 from .util import ROOT, iso_utc, log, setup_logging, today_et, truncate, write_json
+
+
+def apply_reader_removals() -> int:
+    """Articles the reader deleted in the app (feedback.json "removed") come off the site at the start of every
+    real run; history keeps them, marked removed, so they are never picked again."""
+    history = store.load_history()
+    gone = store.apply_removals(history, taste.load_removed())
+    if gone:
+        store.save_history(history)
+        log.info("deleted %d article(s) the reader removed in the app", len(gone))
+        if os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                f.write(f"removed={len(gone)}\n")
+    return len(gone)
 
 
 def research_notes(llm, c, st) -> None:
@@ -85,10 +102,11 @@ def _fill_slots(llm, topic, pool, taste_md, rng, date, used_keys, log_rows, quot
                 row["status"] = "duplicate"
                 continue
             st = fulltext.acquire(c)
-            if c.teaser_only and len(st.body) < 1500:
-                row["status"] = "paywalled teaser only"
+            if not st.complete:          # the reader's rule: never write from an abstract or a teaser
+                row["status"] = f"no full text ({truncate(st.why, 90)})"
                 continue
-            if st.real_chars < config.RESEARCH_BELOW_CHARS and config.ENABLE_WEB_RESEARCH and not llm.mock:
+            if (c.kind == "post" and len(st.body) < config.RESEARCH_BELOW_CHARS and config.ENABLE_WEB_RESEARCH
+                    and not llm.mock):
                 research_notes(llm, c, st)
             if st.real_chars + len(st.notes) < config.MIN_SOURCE_CHARS:
                 row["status"] = f"insufficient source text ({st.real_chars} chars)"
@@ -101,7 +119,7 @@ def _fill_slots(llm, topic, pool, taste_md, rng, date, used_keys, log_rows, quot
             if not art:
                 row["status"] = "quality gate"
                 continue
-            row["status"] = f"published ({st.evidence})"
+            row["status"] = "published (read in full: " + (f"{st.pages} pages" if st.pages else f"{len(st.body)} chars") + ")"
             articles.append(art)
             picks.append(pick)
             used_keys |= c.keys()
@@ -164,9 +182,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--budget-min", type=float, metavar="MIN",
                     help="time budget for the whole run (default: %s minutes, %s with --extra)"
                          % (config.RUN_BUDGET_MIN["daily"], config.RUN_BUDGET_MIN["extra"]))
+    ap.add_argument("--removals-only", action="store_true",
+                    help="only delete the articles the reader removed in the app (no Claude needed)")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args(argv)
     setup_logging(args.verbose)
+
+    dry = args.dry_run or (args.mock and not args.write)
+    if not dry:
+        apply_reader_removals()
+    if args.removals_only:
+        return 0
 
     extra = max(0, min(args.extra, config.EXTRA_MAX))
     # The clock starts now, so slow sources count against the budget too.
@@ -188,7 +214,6 @@ def main(argv: list[str] | None = None) -> int:
             log.info("Edition %s already published; use --force to regenerate.", date)
             return 0
 
-    dry = args.dry_run or (args.mock and not args.write)
     seed = args.seed or (secrets.randbelow(2**31 - 2) + 1)          # today's random number (sample seed)
     rng = random.Random(seed)
     if extra:

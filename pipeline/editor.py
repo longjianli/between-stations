@@ -25,20 +25,28 @@ def draw_mode(rng: random.Random) -> str:
     return "exploit" if rng.random() < config.EXPLOIT_PROB else "explore"
 
 
-CLS_LABEL = {"academic": "顶级学者/实验室学术研究（论文或学者博客）", "industry": "工业界工程/研究博客"}
+CLS_LABEL = {"academic": "顶级学者/实验室学术研究（论文或学者博客）", "industry": "工业界工程/研究博客",
+             "venue": "顶会/顶刊论文（NeurIPS / ICML / ICLR / COLT / ALT / JMLR）"}
+NEEDS = {"academic": lambda c: c.cls == "academic", "industry": lambda c: c.cls == "industry",
+         "venue": lambda c: c.bucket == "venue_paper"}
 
 
 def _llm_constraints(pool: list[Candidate], available: list[int], picked: list[Pick]) -> tuple[list[int], str, list[str]]:
-    """Hard balance in code (filter the list), soft sub-topic diversity in the prompt."""
+    """Hard balance in code (filter the list), soft sub-topic diversity in the prompt. Every day's llm picks
+    include an academic piece, an industry blog and VENUE_MIN_PER_DAY top-venue papers (a venue paper is also
+    academic): once the remaining slots are only just enough for what is missing, the list is narrowed."""
     remaining = config.DAILY_QUOTA["llm"] - len(picked)
-    have = {p.candidate.cls for p in picked}
-    need = [k for k, n in config.LLM_BALANCE.items() if n > 0 and k not in have]
+    need = [k for k, n in config.LLM_BALANCE.items() if n > 0 and not any(NEEDS[k](p.candidate) for p in picked)]
+    venues = sum(1 for p in picked if NEEDS["venue"](p.candidate))
+    if venues < config.VENUE_MIN_PER_DAY:
+        need = [k for k in need if k != "academic"] + ["venue"] * (config.VENUE_MIN_PER_DAY - venues)
     notes = []
     if need and len(need) >= remaining:
-        restricted = [i for i in available if pool[i].cls in need]
+        kinds = list(dict.fromkeys(need))
+        restricted = [i for i in available if any(NEEDS[k](pool[i]) for k in kinds)]
         if restricted:
             available = restricted
-            notes.append("本次约束：为满足来源平衡，本篇必须从「" + "」或「".join(CLS_LABEL[k] for k in need)
+            notes.append("本次约束：为满足来源平衡，本篇必须从「" + "」或「".join(CLS_LABEL[k] for k in kinds)
                          + "」中选择（列表已只保留这一类候选）。")
     subs = [p.subtopic for p in picked if p.subtopic and p.subtopic != "other"]
     avoid = sorted(s for s in set(subs) if subs.count(s) >= config.LLM_MAX_PER_SUBTOPIC)

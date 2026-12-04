@@ -61,6 +61,11 @@ def candidates(topic: str, n: int = 4) -> list[Candidate]:
                       abstract="An abstract. " * 40, doi=f"10.0000/{topic}.{i}") for i in range(n)]
 
 
+# A complete "main text" whose sentences all differ, so the writer's verbatim quotes can be located in it.
+FULL_TEXT = " ".join(f"Claim {i}: the estimator {i * 31 % 97} converges once the sample exceeds {i * 17 % 89} units."
+                     for i in range(300))
+
+
 class FakeCLI(unittest.TestCase):
     """Shared setup: a fake `claude` on PATH, and canned pools and source texts."""
 
@@ -83,7 +88,7 @@ class FakeCLI(unittest.TestCase):
         self.patches = [
             mock.patch.object(run_daily, "build_pools",
                               lambda seed, hkeys, rng, report: {t: candidates(t) for t in config.TOPICS}),
-            mock.patch.object(fulltext, "acquire", lambda c: SourceText(body="Full text. " * 800)),
+            mock.patch.object(fulltext, "acquire", lambda c: SourceText(kind=c.kind, body=FULL_TEXT, complete=True)),
             mock.patch.dict(config.LLM_CALL_TIMEOUT, {"taste": 2, "editor": 2, "research": 2, "writer": 2}),
         ]
         for p in self.patches:

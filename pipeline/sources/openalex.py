@@ -96,7 +96,8 @@ def work_to_candidate(w: dict, topic: str, bucket: str, source_key: str) -> Cand
             if n and n not in insts:
                 insts.append(n)
     oa = w.get("best_oa_location") or {}
-    pdf_url = oa.get("pdf_url") or None
+    pdfs = pdf_copies(w, doi)
+    pdf_url = pdfs[0] if pdfs else None
     oa_url = (w.get("open_access") or {}).get("oa_url") or oa.get("landing_page_url") or None
     if arxiv_id and not pdf_url:
         pdf_url = f"https://arxiv.org/pdf/{arxiv_id}"
@@ -104,9 +105,23 @@ def work_to_candidate(w: dict, topic: str, bucket: str, source_key: str) -> Cand
         topic=topic, bucket=bucket, kind="paper", title=title, url=url, venue=venue, venue_short=short,
         source_key=source_key, authors=authors, institutions=insts[:6], year=w.get("publication_year"),
         published=w.get("publication_date"), abstract=reconstruct_abstract(w.get("abstract_inverted_index")),
-        doi=doi, arxiv_id=arxiv_id, openalex_id=short_id(w.get("id")), pdf_url=pdf_url, oa_url=oa_url,
-        cited_by=w.get("cited_by_count"),
+        doi=doi, arxiv_id=arxiv_id, openalex_id=short_id(w.get("id")), pdf_url=pdf_url, pdf_urls=pdfs[1:],
+        oa_url=oa_url, cited_by=w.get("cited_by_count"),
     )
+
+
+def pdf_copies(w: dict, doi: str | None = None) -> list[str]:
+    """Every open PDF copy OpenAlex lists (the best one first, then repositories), plus NBER's own PDF for an
+    NBER working paper. Whether a link really serves the PDF is checked later (candidates.fulltext_ready)."""
+    urls = []
+    if doi and doi.startswith("10.3386/w"):
+        num = doi.rsplit("/", 1)[-1]
+        urls.append(f"https://www.nber.org/system/files/working_papers/{num}/{num}.pdf")
+    best = w.get("best_oa_location") or {}
+    for loc in [best] + list(w.get("locations") or []):
+        if loc and loc.get("pdf_url") and (loc is best or loc.get("is_oa")):
+            urls.append(loc["pdf_url"])
+    return list(dict.fromkeys(urls))
 
 
 def institution_hits(w: dict, allowed: dict[str, str]) -> list[str]:
@@ -141,8 +156,10 @@ def sample_classics(journals: list[config.Journal], topic: str, seed: int, *, n:
         end = min(end or cutoff, cutoff)
         if k <= 0 or start > end:
             continue
+        # open_access.is_oa: the reader's rule is "full text or nothing", so only papers with an open copy
         flt = (f"primary_location.source.id:{_ids(source_ids)},type:article,has_abstract:true,is_paratext:false,"
-               f"is_retracted:false,cited_by_count:>{min_cites},from_publication_date:{start},to_publication_date:{end}")
+               f"is_retracted:false,open_access.is_oa:true,cited_by_count:>{min_cites},"
+               f"from_publication_date:{start},to_publication_date:{end}")
         for w in works(flt, sample=k, seed=seed, per_page=k):
             sid = short_id(((w.get("primary_location") or {}).get("source") or {}).get("id"))
             jkey = VENUE_BY_SOURCE[sid].key if sid in VENUE_BY_SOURCE else "other"
@@ -151,7 +168,7 @@ def sample_classics(journals: list[config.Journal], topic: str, seed: int, *, n:
                 c.notes.append("OpenAlex 随机抽样")
                 out.append(c)
     years = sorted(c.year for c in out if c.year)
-    log.info("openalex %s classics: %d sampled (seed=%s, cited > %d, %s–%s)", topic, len(out), seed, min_cites,
+    log.info("openalex %s classics: %d sampled (seed=%s, cited > %d, open access, %s–%s)", topic, len(out), seed, min_cites,
              years[0] if years else "?", years[-1] if years else "?")
     return out
 

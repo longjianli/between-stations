@@ -11,12 +11,15 @@ BUCKET_LABEL_ZH = {
     "latest": "期刊最新上线",
     "working_paper": "名校工作论文（NBER / arXiv econ.TH）",
     "paper": "前沿论文（名校 / 头部实验室 / 顶会）",
+    "venue_paper": "顶会/顶刊论文（NeurIPS / ICML / ICLR / COLT / ALT / JMLR）",
     "scholar_paper": "精选学者论文",
     "scholar_blog": "学者 / 课题组博客",
     "industry_blog": "工业界技术与研究博客",
     "business_blog": "商业与金融专栏",
 }
-ACADEMIC_BUCKETS = {"classic", "latest", "working_paper", "paper", "scholar_paper", "scholar_blog"}
+ACADEMIC_BUCKETS = {"classic", "latest", "working_paper", "paper", "venue_paper", "scholar_paper", "scholar_blog"}
+TIER_LABEL_ZH = {"oral": "Oral（大会口头报告，录用论文中最靠前的一小批）", "spotlight": "Spotlight（重点展示）",
+                 "poster": "Poster"}
 
 
 @dataclass
@@ -39,6 +42,7 @@ class Candidate:
     arxiv_id: str | None = None
     openalex_id: str | None = None
     pdf_url: str | None = None                 # open-access PDF, if known
+    pdf_urls: list[str] = field(default_factory=list)  # every other known PDF copy (repositories, venue), in order
     oa_url: str | None = None                  # open-access landing/HTML, if known
     cited_by: int | None = None
     scholar: str | None = None                 # CURATED_SCHOLARS name when matched
@@ -47,6 +51,7 @@ class Candidate:
     related_title: str | None = None
     related_arxiv: str | None = None
     focus: str | None = None                   # llm focus-area hint
+    tier: str | None = None                    # NeurIPS/ICML/ICLR presentation: "oral" | "spotlight" | "poster"
     notes: list[str] = field(default_factory=list)   # why it passed the gate ("Stanford", "NeurIPS 2026"...)
     linked_arxiv: set[str] = field(default_factory=set)  # arXiv ids a blog post links to
 
@@ -91,6 +96,8 @@ class Candidate:
         tags = []
         if self.scholar:
             tags.append(f"精选学者：{self.scholar}")
+        if self.tier:
+            tags.append("会议评级：" + TIER_LABEL_ZH.get(self.tier, self.tier))
         if self.cited_by:
             tags.append(f"被引 {self.cited_by}")
         if self.related_title:

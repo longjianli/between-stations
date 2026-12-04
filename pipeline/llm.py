@@ -459,12 +459,29 @@ class MockClaude:
         return "", []
 
 
+def _mock_reading_notes(prompt: str) -> dict:
+    """Twelve verbatim quotes spread evenly over the main text, enough to cover every segment the checker uses."""
+    from .fulltext import BODY_END, BODY_START
+
+    body = prompt.split(BODY_START, 1)[1].split(BODY_END, 1)[0] if BODY_START in prompt else ""
+    sections = []
+    for i in range(12):
+        pos = int(len(body) * (i + 0.5) / 12)
+        words = body[pos:pos + 600].split()[1:13]
+        if len(words) >= 8:
+            sections.append({"section": f"（模拟）第 {i + 1} 部分", "quote": " ".join(words),
+                             "notes": "（模拟）这一部分的要点。"})
+    return {"sections": sections, "prior_work": "（模拟）已有文献的概述。", "contribution": "（模拟）本文的贡献。"}
+
+
 def mock_article(messages: list[dict]) -> dict:
-    user = messages[-1]["content"] if isinstance(messages[-1]["content"], str) else ""
+    texts = [m["content"] for m in messages if m.get("role") == "user" and isinstance(m.get("content"), str)]
+    user = texts[0] if texts else ""
     topic = "llm"
     for t in config.TOPICS:
         if f'"topic": "{t}"' in user or f"本次主题：{t}" in user:
             topic = t
+    paper = "### 文献与贡献（写进文章）" in user
     zh_para = "这是一段用于离线测试流水线的模拟正文，它只用来检查结构、长度与渲染是否正常，不代表任何真实研究的内容。"
     en_para = ("This paragraph is mock text used to test the pipeline offline. It checks structure, length and rendering "
                "only, and says nothing about any real research.")
@@ -476,6 +493,8 @@ def mock_article(messages: list[dict]) -> dict:
         for h in heads:
             parts.append(h)
             parts += [zh_para] * per
+            if paper and headings and h == heads[0]:
+                parts += [config.LITERATURE_HEADINGS["zh"], zh_para]
             if math and h == heads[1]:
                 parts.append("$$\n\\mathbb{E}[X] = \\sum_{x} x \\, p(x)\n$$")
                 parts.append("其中 $p(x)$ 表示取值为 $x$ 的概率。")
@@ -488,12 +507,15 @@ def mock_article(messages: list[dict]) -> dict:
         for h in heads:
             parts.append(h)
             parts += [en_para] * per
+            if paper and headings and h == heads[0]:
+                parts += [config.LITERATURE_HEADINGS["en"], en_para]
             if math and h == heads[1]:
                 parts.append("$$\n\\mathbb{E}[X] = \\sum_{x} x \\, p(x)\n$$")
                 parts.append("Here $p(x)$ is the probability of the value $x$.")
         return "\n\n".join(parts)
 
     return {
+        "reading_notes": _mock_reading_notes(user),
         "topic": topic,
         "tags_zh": ["模拟", "测试"], "tags_en": ["Mock", "Test"],
         "zh": {"title": "（模拟）一篇用于测试的文章", "summary": "这是模拟导语的第一句，用来检查首页列表的两行导语排版是否正常显示。这是第二句，它同样只用于离线测试，不代表任何真实研究的结论。",

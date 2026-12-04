@@ -7,7 +7,8 @@ from . import config, prompts
 from .editor import Pick
 from .fulltext import SourceText
 from .util import iso_utc, log, sha
-from .validate import check, clean_article_text, hard_failures, measure
+from .validate import (check, clean_article_text, hard_failures, literature_problems, measure, min_reading_notes,
+                       reading_problems)
 
 MODE_LABEL = {"exploit": "偏好精选（exploit）", "explore": "随机探索（explore）"}
 
@@ -47,7 +48,7 @@ def assemble(out: dict, pick: Pick, st: SourceText, date: str) -> dict:
         "editor_reason_en": pick.reason_en,
         "source_url": c.url,
         "source": source,
-        "evidence": st.evidence,
+        "evidence": st.evidence,                 # always "fulltext" now: nothing is written from an abstract
         "tags_zh": [t.strip() for t in out.get("tags_zh", []) if t.strip()][:3],
         "tags_en": [t.strip() for t in out.get("tags_en", []) if t.strip()][:3],
         "zh": {"title": out["zh"]["title"], "summary": out["zh"]["summary"],
@@ -78,6 +79,8 @@ def write(llm, pick: Pick, st: SourceText, date: str) -> dict | None:
     meta = json.dumps(c.meta_for_writer(), ensure_ascii=False, indent=1)
     user = prompts.WRITER_SPEC + "\n\n" + prompts.WRITER_SITE_RULES.format(
         topic=c.topic, mode_label=MODE_LABEL[pick.mode], reason=pick.reason or "（无）", meta=meta,
+        min_notes=min_reading_notes(len(st.body), st.kind),
+        literature_rules=prompts.WRITER_LITERATURE_PAPER if c.kind == "paper" else "",
         source_text=st.compose())
     grounding = st.compose() + "\n" + meta
     messages = [{"role": "user", "content": user}]
@@ -87,7 +90,13 @@ def write(llm, pick: Pick, st: SourceText, date: str) -> dict | None:
                        effort=config.EFFORT["writer"], max_tokens=config.MAX_TOKENS["writer"])
         article = assemble(out, pick, st, date)
         clean_article_text(article)
-        problems = check(article, grounding, expected_topic=c.topic)
+        # Read it all first: the reading notes must quote every part of the main text (validate.reading_problems).
+        reading, cov = reading_problems(out.get("reading_notes"), st.body, st.kind)
+        log.info("writer: draft %d reading notes: %s", attempt + 1, cov.summary())
+        article["source"]["read"] = {"pages": st.pages, "chars": len(st.body), "sections": cov.found}
+        problems = reading + check(article, grounding, expected_topic=c.topic)
+        if c.kind == "paper":
+            problems += literature_problems(article)
         if article.pop("_topic_mismatch", None) is not None:
             article["topic"] = c.topic
         hard = hard_failures(problems)

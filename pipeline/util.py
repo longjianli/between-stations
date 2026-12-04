@@ -29,8 +29,8 @@ def setup_logging(verbose: bool = False) -> None:
         format="%(asctime)s %(levelname)-5s %(name)s: %(message)s",
         datefmt="%H:%M:%S",
     )
-    for noisy in ("urllib3", "httpx", "httpcore", "anthropic", "trafilatura", "charset_normalizer"):
-        logging.getLogger(noisy).setLevel(logging.WARNING)
+    for noisy in ("urllib3", "httpx", "httpcore", "anthropic", "trafilatura", "charset_normalizer", "pypdf"):
+        logging.getLogger(noisy).setLevel(logging.ERROR if noisy == "pypdf" else logging.WARNING)
 
 
 @contextmanager

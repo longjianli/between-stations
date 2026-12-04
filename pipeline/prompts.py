@@ -7,7 +7,9 @@ from . import config
 TOPIC_DESC = {
     "stat": ("stat（统计学与经典概念）", "统计四大期刊（AoS / JASA / Biometrika / JRSS-B）、统计方向的学者博客与精选学者论文"),
     "econ": ("econ（经济学理论与商业金融）", "经济学 Top 5 期刊、名校学者的 NBER / arXiv econ.TH 论文、高质量商业金融专栏"),
-    "llm": ("llm（AI 前沿研究与高质量工业界工程博客）", "名校学者 / 头部实验室 / 顶会论文、精选学者论文、学者与课题组博客、工业界技术与研究博客"),
+    "llm": ("llm（AI 前沿研究与高质量工业界工程博客）",
+            "名校学者 / 头部实验室 / 顶会论文、NeurIPS / ICML / ICLR / COLT / ALT / JMLR 历年顶会顶刊论文（标注了 Oral / Spotlight / Poster 或高被引）、"
+            "精选学者论文、学者与课题组博客、工业界技术与研究博客"),
 }
 
 # ============================================================================ Step 0: taste profile
@@ -59,7 +61,8 @@ EDITOR_MODE_EXPLORE = ("本次为「随机探索模式」，请**刻意忽略**�
                        "帮读者拓宽视野。")
 
 EDITOR_LLM_BALANCE = """llm 主题今天共选 {total} 篇（每篇单独挑选），请做轻度的来源与题材平衡：
-- {total} 篇中至少 1 篇是顶级学者/实验室的学术研究（论文或学者、课题组博客），至少 1 篇是高质量的工业界工程/研究博客；
+- {total} 篇中至少 1 篇是顶级学者/实验室的学术研究（论文或学者、课题组博客），至少 1 篇是高质量的工业界工程/研究博客，至少 {venue_min} 篇来自顶会/顶刊论文（NeurIPS / ICML / ICLR / COLT / ALT / JMLR）；
+- 顶会论文里，Oral（大会口头报告，录用论文中最靠前的一小批）的质量信号最强，其次是 Spotlight：同等条件下优先 Oral；
 - 同一个细分话题最多 {max_per_sub} 篇。
 今天已选：{picked}
 {constraint}"""
@@ -84,7 +87,8 @@ def editor_prompt(topic: str, cards: str, n: int, mode: str, taste_md: str, llm_
         parts.append(EDITOR_CLASSIC_SLOT.format(age=config.CLASSIC_MIN_AGE))
     if topic == "llm":
         parts.append(EDITOR_LLM_BALANCE.format(total=config.DAILY_QUOTA["llm"], max_per_sub=config.LLM_MAX_PER_SUBTOPIC,
-                                               picked=llm_picked or "（尚无）", constraint=llm_constraint).rstrip())
+                                               venue_min=config.VENUE_MIN_PER_DAY, picked=llm_picked or "（尚无）",
+                                               constraint=llm_constraint).rstrip())
     mode_text = EDITOR_MODE_EXPLOIT.format(taste_profile_md=taste_md.strip()) if mode == "exploit" else EDITOR_MODE_EXPLORE
     parts.append("当前筛选模式：\n" + mode_text)
     hint = ""
@@ -112,7 +116,7 @@ def editor_schema(indices: list[int], with_subtopic: bool) -> dict:
 
 RESEARCH_SYSTEM = "你是一位严谨的科研事实核查员。只记录能在可靠来源中直接核实的事实，不做推测。"
 
-RESEARCH_PROMPT = """我们要为下面这篇{kind_zh}写一篇科普文章，但手头只有元数据与摘要（或很短的导语），信息不足。
+RESEARCH_PROMPT = """我们要为下面这篇{kind_zh}写一篇科普文章，但手头的原文篇幅很短，信息不足。
 请联网检索并核对这篇作品本身的可靠信息：优先作者主页/论文 PDF/出版社页面/arXiv/会议页面/作者本人的博客或讲稿，其次是权威二手来源。
 
 需要核实的要点：研究问题与设定、核心方法或模型、关键结论与（原文给出的）具体数字、重要背景（发表年份、作者机构）。
@@ -181,9 +185,17 @@ WRITER_SITE_RULES = """### 本站排版与核实补充规则（与上文同样�
 - 公式只出现在进阶版：行内 $...$，独立公式 $$...$$ 并单独成行；LaTeX 只用 KaTeX 支持的标准命令。科普版不写公式。
 - 金额不要用裸露的 $ 符号：写“美元 / USD”，或转义成 \\$。
 - 故事里的人物、场景可以虚构，但必须让读者清楚这是设想的情境；凡是“研究发现/原文数据/历史事实”，只能来自下面的原始材料（含联网核实笔记），数字照原文写，不要换算或四舍五入出原文没有的数。
-- 原始材料若只有摘要，就只讲摘要能支撑的内容，宁可少说，不要补全细节；可以如实说明“摘要未给出具体数值”。
+- 原始材料里的正文是完整的（论文：从开头一直到参考文献之前，参考文献和附录已去掉，不需要读）。动笔之前必须从头到尾读完正文，不能只看开头几页；文章里的设定、机制、结果和局限要来自正文各处，而不只是摘要和引言。
 - 篇幅：上面的字数区间只是参考，不必严格；以把内容讲清楚为准。
 
+### 通读要求：先读完，再动笔
+输出 JSON 的第一个字段 reading_notes 要在写文章之前完成，它证明你读完了正文：
+- sections：按正文顺序，从第一节一直记到最后一节（引言、每个主体小节、实验/证明/讨论、结论都要有）。每条写 section（这一节的标题或编号）、quote（从这一节里**逐字复制**的一句原文，8–20 个英文单词；选纯文字的句子，避开公式、表格和图注）、notes（这一节讲了什么，1–3 句中文）。长的小节每隔两三页再加一条。全文至少 {min_notes} 条，最后一条必须来自正文的结尾部分（结论或最后一节）。
+- 系统会把每条 quote 与正文逐字比对，并检查引文是否覆盖了正文从头到尾的每一部分：引文在正文里找不到，或者有大段正文没有任何引文，这一稿都会被退回重读。
+- prior_work：根据正文（主要是引言和相关工作部分），用 2–4 句话概括这项工作之前的文献做了什么、还缺什么。只提正文里讨论过的工作；作者和年份以正文和参考文献列表为准，不要凭记忆补充。
+- contribution：用 1–3 句话说明它相对已有文献的贡献（新问题、新方法、新结论或新证据）。
+- 原文是博客或评论文章时，这两项写它与所讨论的已有工作的关系；确实没有，就写“不适用”。
+{literature_rules}
 ### 主编的选题理由（{mode_label}）
 {reason}
 
@@ -192,6 +204,12 @@ WRITER_SITE_RULES = """### 本站排版与核实补充规则（与上文同样�
 {meta}
 
 {source_text}
+"""
+
+WRITER_LITERATURE_PAPER = """
+### 文献与贡献（写进文章）
+- 进阶版第一节（“## 一、研究设定与核心痛点” / “## 1. Setup and Core Question”）里加一个小标题“### 已有文献与本文贡献”（英文版为“### Prior Work and Contribution”），用 2–4 句话讲清已有文献做了什么、这篇论文补上了什么。内容来自 reading_notes 的 prior_work 和 contribution，同样不编造。
+- 科普版用 1–2 句大白话带过（例如“以前的研究大多……，这篇论文第一次……”），不要列文献名单。
 """
 
 WRITER_REVISE = """上一版 JSON 存在以下问题。请在保持其余内容基本不变的前提下逐条修正，然后输出修正后的**完整** JSON（同一格式）：
@@ -206,15 +224,31 @@ def writer_schema() -> dict:
         "required": ["title", "summary", "accessible_md", "detailed_md"],
         "additionalProperties": False,
     }
+    notes = {
+        "type": "object",
+        "properties": {
+            "sections": {"type": "array", "items": {
+                "type": "object",
+                "properties": {"section": {"type": "string"}, "quote": {"type": "string"}, "notes": {"type": "string"}},
+                "required": ["section", "quote", "notes"],
+                "additionalProperties": False,
+            }},
+            "prior_work": {"type": "string"},
+            "contribution": {"type": "string"},
+        },
+        "required": ["sections", "prior_work", "contribution"],
+        "additionalProperties": False,
+    }
     return {
         "type": "object",
         "properties": {
+            "reading_notes": notes,
             "topic": {"type": "string", "enum": list(config.TOPICS)},
             "tags_zh": {"type": "array", "items": {"type": "string"}},
             "tags_en": {"type": "array", "items": {"type": "string"}},
             "zh": lang,
             "en": lang,
         },
-        "required": ["topic", "tags_zh", "tags_en", "zh", "en"],
+        "required": ["reading_notes", "topic", "tags_zh", "tags_en", "zh", "en"],
         "additionalProperties": False,
     }

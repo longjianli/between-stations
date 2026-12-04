@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 DAILY_QUOTA = {"stat": 4, "econ": 4, "llm": 4}          # 12 articles per day
 EXPLOIT_PROB = 0.6                                       # 60/40 epsilon-greedy: P(exploit)=0.6, P(explore)=0.4
-POOL_SIZE = {"stat": 24, "econ": 24, "llm": 28}           # "24 选 4" / "24 选 4" / "28 选 4"
+POOL_SIZE = {"stat": 24, "econ": 24, "llm": 34}           # "24 选 4" / "24 选 4" / "34 选 4"
 POOL_MIN = {"stat": 6, "econ": 6, "llm": 10}               # below this the topic still runs, with a warning
 EXTRA_MAX = 3                                            # 「再来一篇」: at most this many per run
 
@@ -27,15 +27,20 @@ CLASSIC_ERAS = [("1950-01-01", "1979-12-31"),            # an equal share of the
                 ("1980-01-01", "1999-12-31"),            # None = up to the CLASSIC_MIN_AGE cutoff
                 ("2000-01-01", None)]
 CLASSIC_MIN_PER_DAY = {"stat": 2, "econ": 2, "llm": 0}   # llm stays frontier research by design
-OPENALEX_SAMPLE = 15                                     # sample=15&seed=<today's random number>
+OPENALEX_SAMPLE = 21                                     # sample=7 per era &seed=<today's random number>; some
+                                                         # open copies turn out not to download (fulltext_ready)
 TOPICS = ("stat", "econ", "llm")
 
 # Per-pool composition caps (bucket -> max items). Leftover room is filled from any bucket.
 POOL_MIX = {
     "stat": {"classic": 9, "latest": 6, "scholar_blog": 3, "scholar_paper": 3},
     "econ": {"classic": 8, "latest": 5, "working_paper": 3, "business_blog": 4, "scholar_paper": 2},
-    "llm": {"paper": 9, "scholar_paper": 5, "industry_blog": 10, "scholar_blog": 5},
+    "llm": {"paper": 8, "venue_paper": 8, "scholar_paper": 4, "industry_blog": 9, "scholar_blog": 5},
 }
+# Top ML / learning-theory venues (pipeline/sources/venues.py): NeurIPS / ICML / ICLR papers drawn from the
+# conferences' own lists with Oral > Spotlight > Poster weights, plus highly cited NeurIPS / ICML / ICLR (before
+# 2020), COLT / ALT and JMLR papers. At least VENUE_MIN_PER_DAY of the day's llm picks come from them.
+VENUE_MIN_PER_DAY = 1
 MAX_PER_SOURCE = {"default": 2, "industry_blog": 1, "business_blog": 1,   # per feed/blog
                   "scholar": 2,                                          # per curated scholar
                   "api": 3}                                              # per journal / API query
@@ -54,6 +59,10 @@ LLM_SUBTOPICS = [
     "human_ai",              # 人机协作悖论
     "calibration",           # 概率校准与认识论
     "ai_game_theory",        # AI 博弈与算法合谋
+    "learning_theory",       # 学习理论（泛化、样本复杂度、在线学习）
+    "optimization",          # 优化与训练动力学
+    "generative_models",     # 生成模型（扩散、自回归、表示学习）
+    "reinforcement_learning",  # 强化学习与决策
     "other",
 ]
 LLM_SUBTOPIC_LABELS = {
@@ -65,6 +74,10 @@ LLM_SUBTOPIC_LABELS = {
     "human_ai": "人机协作悖论",
     "calibration": "概率校准与认识论",
     "ai_game_theory": "AI 博弈与算法合谋",
+    "learning_theory": "学习理论（泛化、样本复杂度、在线学习）",
+    "optimization": "优化与训练动力学",
+    "generative_models": "生成模型（扩散、自回归、表示学习）",
+    "reinforcement_learning": "强化学习与决策",
     "other": "其他",
 }
 
@@ -89,11 +102,21 @@ EFFORT = {
 MAX_TOKENS = {"taste": 4000, "editor": 8000, "research": 16000, "writer": 64000}
 USE_SERVER_FALLBACK = _env("BS_FALLBACKS", "1") != "0"   # fallbacks="default" (beta): survive overloads
 ENABLE_WEB_RESEARCH = _env("BS_WEB_RESEARCH", "1") != "0"
-RESEARCH_BELOW_CHARS = 6000          # run the web-verification step when the real source text is shorter
+RESEARCH_BELOW_CHARS = 6000          # posts shorter than this get the web-verification step
 MIN_SOURCE_CHARS = 700               # never write from less than this much real text (title+abstract+notes)
-FULLTEXT_MAX_CHARS = 60000           # source text handed to the writer (keeps prompts bounded)
-FULLTEXT_EVIDENCE_CHARS = 6000       # >= this much real body text -> evidence = "fulltext"
-MAX_CANDIDATE_ATTEMPTS = 3           # per slot: if a pick fails the quality gate, re-ask the editor
+# Full text (the reader's rule): an article is written only from the complete source. A paper's main text is
+# read from start to finish (references and appendix are left out); a paper without one is skipped.
+PAPER_MIN_MAIN_CHARS = 8000          # a shorter "main text" is an abstract page or a broken extraction
+POST_MIN_CHARS = 1500                # a shorter post is a link or a teaser
+TEASER_MIN_CHARS = 3000              # a paywalled post counts only if its public page has this much
+FULLTEXT_MAX_CHARS = 220000          # a longer main text cannot be read in one pass: the paper is skipped
+REFERENCES_MAX_CHARS = 25000         # the reference list next to it (to check names and years, not to read)
+RELATED_MAX_CHARS = 40000            # a post's own paper, as supplementary material
+PDF_MAX_PAGES = 300                  # more than this is a book or a thesis, not one paper
+PDF_MAX_BYTES = 40 * 1024 * 1024
+PROBE_SECONDS = 120                  # all checks that pool candidates' PDFs really download, together
+PROBE_WORKERS = 8
+MAX_CANDIDATE_ATTEMPTS = 4           # per slot: if a pick fails (no full text, quality gate), re-ask the editor
 
 # Time limits. A slow or overloaded API, or a used-up plan, must end a run quickly instead of holding it (and
 # the 「再来一篇」 spinner) for an hour: every LLM call has a cap, and the whole run has a budget. Typical times:
@@ -108,6 +131,10 @@ DETAILED_HEADINGS = {
     "en": ["## 1. Setup and Core Question", "## 2. Mechanism and Key Details", "## 3. Empirical Evidence or Key Case",
            "## 4. Assumptions, Limits, and Implications"],
 }
+# Papers: a short subsection of the detailed version on what the earlier literature did and what this paper adds
+# (the reader asked for it), inside section 1.
+LITERATURE_HEADINGS = {"zh": "### 已有文献与本文贡献", "en": "### Prior Work and Contribution"}
+READ_END_FRACTION = 0.85             # the writer's last verbatim quote must come from the final 15% of the text
 BANNED_PHRASES = [
     "震惊", "颠覆", "重磅", "炸裂", "史诗级", "革命性", "神级", "必读", "封神", "吊打", "王炸", "逆天", "惊天",
     "shocking", "game-changer", "game changer", "revolutionary", "mind-blowing", "mind blowing", "jaw-dropping",

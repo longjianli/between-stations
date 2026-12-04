@@ -4,11 +4,13 @@ from __future__ import annotations
 import datetime as dt
 import random
 import re
+import time
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 
 from . import config
-from .http import FetchError, safe
+from .http import FetchError, probe, safe
 from .models import Candidate
 from .sources import arxiv as arxiv_api
 from .sources import crossref, feeds, openalex
@@ -225,8 +227,9 @@ def gather(seed: int, rng: random.Random, report: SourceReport, history_keys: se
 
 # --------------------------------------------------------------------------- dedupe & merge
 
-BUCKET_RANK = {"scholar_blog": 0, "industry_blog": 1, "business_blog": 2, "scholar_paper": 3, "latest": 4,
-               "working_paper": 5, "paper": 6, "classic": 7}
+BUCKET_RANK = {"scholar_blog": 0, "industry_blog": 1, "business_blog": 2, "venue_paper": 2.5, "scholar_paper": 3,
+               "latest": 4, "working_paper": 5, "paper": 6, "classic": 7}
+TIER_RANK = {"oral": 0, "spotlight": 1, "poster": 2}
 
 
 def _words(t: str) -> set[str]:
@@ -260,6 +263,8 @@ def dedupe(cands: list[Candidate], history_keys: set[str]) -> list[Candidate]:
             twin.doi = twin.doi or c.doi
             twin.arxiv_id = twin.arxiv_id or c.arxiv_id
             twin.pdf_url = twin.pdf_url or c.pdf_url
+            twin.pdf_urls = list(dict.fromkeys(twin.pdf_urls + [u for u in [c.pdf_url, *c.pdf_urls] if u]))
+            twin.tier = twin.tier or c.tier
             for k in keys:
                 index.setdefault(k, twin)
             continue
@@ -325,6 +330,9 @@ def _order(bucket: str, items: list[Candidate], rng: random.Random) -> list[Cand
     if bucket == "scholar_paper":
         prio = {s.name: s.priority for s in config.CURATED_SCHOLARS}
         items.sort(key=lambda c: (prio.get(c.scholar or "", "regular") != "high", "经典" in " ".join(c.notes)))
+    elif bucket == "venue_paper":
+        # Orals first, then spotlights; the highly cited classics (no tier) mix in with the posters.
+        items.sort(key=lambda c: (TIER_RANK.get(c.tier or "", 2), rng.random()))
     elif bucket in ("latest", "working_paper", "paper", "industry_blog", "scholar_blog", "business_blog"):
         # mostly newest first, with a little randomness so the same feed does not always win
         items.sort(key=lambda c: (c.published or "0000") + f"{rng.random():.3f}", reverse=True)
@@ -378,11 +386,91 @@ def build_pool(cands: list[Candidate], topic: str, rng: random.Random, exclude: 
     return pool
 
 
+# --------------------------------------------------------------------------- full text available?
+
+def _pdf_ok(c: Candidate) -> bool:
+    """Try the paper's PDF links in order (a few bytes each); the first that really serves a PDF becomes
+    c.pdf_url. Publisher "PDF" links often answer with a login page or a 403."""
+    urls = list(dict.fromkeys(u for u in [c.pdf_url, *c.pdf_urls] if u))
+    for url in urls:
+        try:
+            head, _ctype, _final = probe(url, accept="application/pdf,*/*;q=0.5", timeout=20)
+        except FetchError:
+            continue
+        if head[:5] == b"%PDF-":
+            c.pdf_url, c.pdf_urls = url, [u for u in urls if u != url]
+            return True
+    return False
+
+
+def _public_text(c: Candidate) -> bool:
+    """A paywalled post counts only if its public page carries the whole text; that text is kept for the writer."""
+    from .fulltext import _page
+
+    text = safe(f"page:{c.url}", _page, c.url, default="") or ""
+    if len(text) >= config.TEASER_MIN_CHARS:
+        c.content = text
+        c.teaser_only = False          # the public page has the whole text
+        return True
+    return False
+
+
+def fulltext_ready(cands: list[Candidate], report: SourceReport | None = None) -> list[Candidate]:
+    """The reader's rule: an article is only ever written from the complete text, so the editor only sees
+    candidates whose full text can be read. arXiv papers and ordinary posts pass (their text is fetched once
+    picked); any other paper needs a PDF copy that really downloads; a paywalled post needs a public page
+    with the whole text. Papers known only by an abstract are dropped."""
+    keep: list[Candidate] = []
+    checks: list[tuple[Candidate, object]] = []
+    dropped = 0
+    for c in cands:
+        if c.kind == "post":
+            if c.teaser_only and len(c.content or "") < config.TEASER_MIN_CHARS:
+                checks.append((c, _public_text))
+            else:
+                keep.append(c)
+        elif c.arxiv_id:
+            keep.append(c)
+        elif c.pdf_url or c.pdf_urls:
+            checks.append((c, _pdf_ok))
+        else:
+            dropped += 1
+    started = time.monotonic()
+    ok = 0
+    if checks:
+        pool = ThreadPoolExecutor(max_workers=config.PROBE_WORKERS)
+        futures = {pool.submit(fn, c): c for c, fn in checks}
+        done, not_done = wait(futures, timeout=config.PROBE_SECONDS)
+        pool.shutdown(wait=False, cancel_futures=True)
+        for f in done:
+            try:
+                passed = f.result()
+            except Exception as e:                    # one odd server must not sink the whole check
+                log.debug("full-text check failed for %s: %s", futures[f].url, e)
+                passed = False
+            if passed:
+                keep.append(futures[f])
+                ok += 1
+        dropped += len(checks) - ok
+        if not_done:
+            log.warning("full-text check: %d link(s) not answered within %ds, left out", len(not_done),
+                        config.PROBE_SECONDS)
+    order = {id(c): i for i, c in enumerate(cands)}
+    keep.sort(key=lambda c: order[id(c)])
+    log.info("full text: %d of %d candidates readable in full (%d of %d checked links ok, %.0fs); %d dropped",
+             len(keep), len(cands), ok, len(checks), time.monotonic() - started, dropped)
+    if report is not None:
+        report.rows.append(("full-text check (papers need a downloadable PDF or arXiv; paywalled posts a public page)",
+                            "ok", len(keep), f"{dropped} dropped: abstract only, PDF link broken or paywalled"))
+    return keep
+
+
 def build_pools(seed: int, history_keys: set[str], rng: random.Random, report: SourceReport) -> dict[str, list[Candidate]]:
     cands = gather(seed, rng, report, history_keys)
     cands = dedupe(cands, history_keys)
     cands = merge_blog_and_paper(cands)
     cands = [c for c in cands if title_key(c.title) and (c.abstract or c.content or c.teaser_only)]
+    cands = fulltext_ready(cands, report)
     return {t: build_pool(cands, t, rng) for t in config.TOPICS}
 
 

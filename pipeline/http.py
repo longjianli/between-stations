@@ -121,6 +121,33 @@ def _fetch(url: str, params: dict | None, h: dict, timeout: float | None, max_by
     return r
 
 
+def probe(url: str, *, accept: str | None = None, timeout: float | None = None, n: int = 2048) -> tuple[bytes, str, str]:
+    """The first n bytes of a resource (content, content_type, final_url): enough to tell a PDF from a login
+    page without downloading the whole file."""
+    h = {"User-Agent": config.USER_AGENT_FEEDS, "Accept": accept or "*/*", "Accept-Language": "en-US,en;q=0.8"}
+    host = (urlsplit(url).hostname or "").lower()
+    if _blocked.get(host, 0.0) > time.monotonic():
+        raise FetchError(f"rate-limited: {host}; skipped this run")
+    _throttle(url)
+    try:
+        r = session().get(url, headers=h, timeout=timeout or config.HTTP_TIMEOUT, stream=True, allow_redirects=True)
+    except requests.RequestException as e:
+        raise FetchError(f"{type(e).__name__}: {str(e)[:200]}") from e
+    try:
+        if r.status_code >= 400:
+            raise FetchError(f"HTTP {r.status_code} for {r.url[:160]}")
+        head = b""
+        for chunk in r.iter_content(n):
+            head += chunk
+            if len(head) >= n:
+                break
+        return head[:n], r.headers.get("content-type", ""), r.url
+    except requests.RequestException as e:
+        raise FetchError(f"read error {type(e).__name__}: {str(e)[:200]}") from e
+    finally:
+        r.close()
+
+
 def get_json(url: str, **kw: Any) -> Any:
     r = get(url, api=True, **kw)
     try:

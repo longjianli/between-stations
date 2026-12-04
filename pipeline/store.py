@@ -220,7 +220,49 @@ def remember(history: dict, articles: list[dict], extra_keys: dict[str, set[str]
 
 
 def forget_date(history: dict, date: str) -> None:
-    history["items"] = [i for i in history.get("items", []) if i.get("date") != date]
+    """Regenerating a date: its articles may be picked again, except those the reader deleted."""
+    history["items"] = [i for i in history.get("items", []) if i.get("date") != date or i.get("removed")]
+
+
+def apply_removals(history: dict, removed: dict[str, Any]) -> list[dict]:
+    """Delete the articles the reader removed in the app (feedback.json "removed": {id: {"on": true, ...}})
+    from the site data: articles.json, the catalog and their shard. Their history entries stay, marked
+    "removed", so the same paper or post is never picked again. Returns the deleted articles."""
+    want = {aid for aid, v in (removed or {}).items() if isinstance(v, dict) and v.get("on") is True}
+    if not want:
+        return []
+    corpus = load_corpus()
+    gone = [a for a in corpus if a["id"] in want]
+    if not gone:
+        return []
+    save_corpus([a for a in corpus if a["id"] not in want])
+    by_id = {i.get("id"): i for i in history.get("items", [])}
+    for a in gone:
+        if a["id"] not in by_id:
+            remember(history, [a])
+            by_id[a["id"]] = history["items"][-1]
+        item = by_id[a["id"]]
+        item["removed"] = True
+        item["removed_at"] = str((removed.get(a["id"]) or {}).get("ts") or iso_utc())
+        log.info("removed article %s (%s): %s", a["id"], a["date"], (a.get("source") or {}).get("title"))
+    return gone
+
+
+def pending_removals(removed: dict[str, Any]) -> list[str]:
+    """Ids the reader removed that are still in the site data (standard library only: the schedule gate)."""
+    want = {aid for aid, v in (removed or {}).items() if isinstance(v, dict) and v.get("on") is True}
+    if not want:
+        return []
+    index = read_json(ARTICLES_JSON, {}) or {}
+    return [e["id"] for e in index.get("catalog", []) if e.get("id") in want]
+
+
+def date_published(date: str) -> bool:
+    """An edition for this date was published, even if the reader has since deleted all of it."""
+    if edition_exists(date):
+        return True
+    h = read_json(HISTORY_JSON, None) or {}
+    return any(i.get("date") == date for i in h.get("items", []) if isinstance(i, dict))
 
 
 def save_history(history: dict) -> None:

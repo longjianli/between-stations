@@ -3,8 +3,9 @@
 # Schedule: 05:00 New York time. GitHub cron runs in UTC and ignores daylight saving time, so the
 # workflow fires at 09:00 UTC (05:00 EDT) and 10:00 UTC (05:00 EST). The schedule gate
 # (python -m pipeline.schedule) turns the run that comes too early, and any run after today's edition
-# exists, into a no-op of a few seconds. The 12:23 UTC run is a catch-up for the occasional scheduled
-# run that GitHub delays or drops.
+# exists, into a no-op of a few seconds, or, when the reader has deleted articles in the app (synced
+# feedback.json), into a short run that only takes them off the site (mode=removals, no Claude). The
+# 12:23 UTC run is a catch-up for the occasional scheduled run that GitHub delays or drops.
 #
 # Manual run: Actions > Daily edition > Run workflow, then pick an action. The reader's 「再来一篇」 button
 # starts the same thing through the API (action extra), with the fine-grained token saved on the phone.
@@ -61,6 +62,7 @@ jobs:
             python3 -m pipeline.schedule
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "mode=edition" >> "$GITHUB_OUTPUT"
           fi
 
       - uses: actions/setup-python@v7
@@ -76,13 +78,13 @@ jobs:
         run: python -m pip install -r requirements.txt
 
       - uses: actions/setup-node@v7          # KaTeX formula checks; npm fallback for Claude Code
-        if: steps.gate.outputs.run == 'true'
+        if: steps.gate.outputs.run == 'true' && steps.gate.outputs.mode != 'removals'
         with:
           node-version: "22"
 
       # Claude subscription route: the official Claude Code CLI, signed in with CLAUDE_CODE_OAUTH_TOKEN.
       - name: Install Claude Code
-        if: steps.gate.outputs.run == 'true'
+        if: steps.gate.outputs.run == 'true' && steps.gate.outputs.mode != 'removals'
         timeout-minutes: 10
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -108,6 +110,7 @@ jobs:
         timeout-minutes: ${{ inputs.action == 'extra' && 35 || 115 }}
         env:
           ACTION: ${{ inputs.action || 'scheduled' }}
+          MODE: ${{ steps.gate.outputs.mode }}
           TOPIC: ${{ inputs.topic || 'any' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           DISABLE_AUTOUPDATER: "1"
@@ -122,6 +125,10 @@ jobs:
           BS_EFFORT_WRITER: ${{ vars.BS_EFFORT_WRITER }}
           BS_WEB_RESEARCH: ${{ vars.BS_WEB_RESEARCH }}
         run: |
+          if [ "$MODE" = "removals" ]; then
+            python -m pipeline.run_daily --removals-only
+            exit 0
+          fi
           case "$ACTION" in
             scheduled)  python -m pipeline.run_daily --respect-schedule ;;
             publish)    python -m pipeline.run_daily ;;
@@ -158,6 +165,7 @@ jobs:
         if: steps.gate.outputs.run == 'true' && inputs.action != 'dry-run'
         env:
           ACTION: ${{ inputs.action || 'scheduled' }}
+          MODE: ${{ steps.gate.outputs.mode }}
           TOPIC: ${{ inputs.topic || 'any' }}
         run: |
           git add site/data history.json taste_profile.md
@@ -168,7 +176,9 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ "$ACTION" = "extra" ]; then
+          if [ "$MODE" = "removals" ]; then
+            git commit -q -m "Remove the articles the reader deleted in the app"
+          elif [ "$ACTION" = "extra" ]; then
             git commit -q -m "Extra article ($TOPIC) for the latest edition"
           else
             git commit -q -m "Edition $(TZ=America/New_York date +%F)"
