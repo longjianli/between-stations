@@ -13,9 +13,7 @@ from ..util import clean_ws, log, norm_arxiv, parse_date, today_et
 API = "https://export.arxiv.org/api/query"
 
 
-def search(query: str, max_results: int = 50) -> list[dict]:
-    params = {"search_query": query, "sortBy": "submittedDate", "sortOrder": "descending", "start": 0,
-              "max_results": max_results}
+def _query(params: dict) -> list[dict]:
     for attempt in range(3):
         try:
             text, _ = get_text(API, params=params, api=True, accept="application/atom+xml")
@@ -46,6 +44,17 @@ def search(query: str, max_results: int = 50) -> list[dict]:
             "doi": e.get("arxiv_doi"),
         })
     return out
+
+
+def search(query: str, max_results: int = 50) -> list[dict]:
+    return _query({"search_query": query, "sortBy": "submittedDate", "sortOrder": "descending", "start": 0,
+                   "max_results": max_results})
+
+
+def by_ids(ids: list[str]) -> list[dict]:
+    """The arXiv records (title, authors, abstract, date) of these papers, in one request."""
+    ids = list(dict.fromkeys(a for a in (norm_arxiv(i) for i in ids) if a))
+    return _query({"id_list": ",".join(ids), "max_results": len(ids)}) if ids else []
 
 
 def recent(query: str, days: int, max_results: int = 50) -> list[dict]:

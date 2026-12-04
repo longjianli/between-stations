@@ -236,7 +236,7 @@ def fetch_source(src: config.Source, seen: set[str], rng: random.Random) -> list
     out: list[Candidate] = []
     arxiv_ids = [norm_arxiv(m[1]) for i in picked if (m := ARXIV_LINK.search(i["url"]))]
     if arxiv_ids:  # scholar homepages that list papers: fetch real metadata from the arXiv API
-        meta = safe(f"{src.key}:arxiv", _arxiv_by_ids, arxiv_ids, default=[]) or []
+        meta = safe(f"{src.key}:arxiv", arxiv_api.by_ids, arxiv_ids, default=[]) or []
         for m in meta:
             topic = route(src, f"{m['title']} {m['abstract']}")
             out.append(Candidate(topic=topic, bucket="scholar_paper", kind="paper", title=m["title"],
@@ -281,22 +281,6 @@ def fetch_source(src: config.Source, seen: set[str], rng: random.Random) -> list
 def _page(url: str) -> dict:
     html, final = get_text(url)
     return extract_page(html, final)
-
-
-def _arxiv_by_ids(ids: list[str]) -> list[dict]:
-    from ..http import get_text as _gt
-
-    text, _ = _gt(arxiv_api.API, params={"id_list": ",".join(ids), "max_results": len(ids)}, api=True,
-                  accept="application/atom+xml")
-    feed = feedparser.parse(text)
-    out = []
-    for e in feed.entries:
-        aid = norm_arxiv(e.get("id", ""))
-        d = parse_date(e.get("published"))
-        out.append({"arxiv_id": aid, "title": clean_ws(e.get("title", "")), "abstract": clean_ws(e.get("summary", "")),
-                    "authors": [a.get("name") for a in e.get("authors", []) if a.get("name")],
-                    "published": d.isoformat() if d else None, "year": d.year if d else None})
-    return out
 
 
 def journal_rss(journal: config.Journal, limit: int = 8) -> list[dict]:

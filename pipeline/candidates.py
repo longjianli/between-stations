@@ -254,6 +254,14 @@ def dedupe(cands: list[Candidate], history_keys: set[str]) -> list[Candidate]:
             dropped_hist += 1
             continue
         twin = next((index[k] for k in keys if k in index), None)
+        if twin and twin.kind == "post" and c.kind == "paper":
+            # One work as a post and as a paper: the post is the paper's own page or its announcement. The paper
+            # is what gets read, in full, so it takes the post's place and the post's annotations move onto it.
+            kept[next(i for i, k in enumerate(kept) if k is twin)] = c
+            for k, v in list(index.items()):
+                if v is twin:
+                    index[k] = c
+            twin, c = c, twin
         if twin:
             # same work from two sources: keep the richer record, merge annotations
             if len(c.abstract) > len(twin.abstract):
@@ -276,6 +284,48 @@ def dedupe(cands: list[Candidate], history_keys: set[str]) -> list[Candidate]:
         kept.append(c)
     log.info("dedupe: %d -> %d candidates (%d already published)", len(cands), len(kept), dropped_hist)
     return kept
+
+
+def same_title(a: str, b: str) -> bool:
+    ka = title_key(a)
+    return bool(ka) and ka == title_key(b) or similarity(a, b) >= 0.6
+
+
+PAGE_MAX_PAPERS = 12       # a page that links more arXiv papers is a list or a roundup, not one paper's page
+PAGE_LOOKUP_MAX = 100      # arXiv ids looked up in one request (pages with the fewest links first)
+
+
+def papers_behind_pages(cands: list[Candidate]) -> list[Candidate]:
+    """A post whose title is the title of an arXiv paper it links is that paper's own page (Truthful AI's
+    /papers/ pages, a lab announcing a paper): a summary at most, while the reader's rule is that a paper is read
+    in full. Such a post becomes the arXiv paper's candidate, and the paper is what gets read."""
+    pages = [c for c in cands if c.kind == "post" and 0 < len(c.linked_arxiv) <= PAGE_MAX_PAPERS]
+    ids: list[str] = []
+    for c in sorted(pages, key=lambda c: len(c.linked_arxiv)):
+        more = [a for a in sorted({norm_arxiv(x) for x in c.linked_arxiv} - {None, ""}) if a not in ids]
+        if len(ids) + len(more) > PAGE_LOOKUP_MAX:
+            break
+        ids += more
+    if not ids:
+        return cands
+    found = {m["arxiv_id"]: m for m in safe("arxiv: papers behind posts", arxiv_api.by_ids, ids, default=[]) or []}
+    pages_ids = {id(c) for c in pages}
+    out: list[Candidate] = []
+    for c in cands:
+        m = next((found[a] for a in sorted(norm_arxiv(x) for x in c.linked_arxiv)
+                  if a in found and same_title(c.title, found[a]["title"])), None) if id(c) in pages_ids else None
+        if m is None:
+            out.append(c)
+            continue
+        aid = m["arxiv_id"]
+        out.append(Candidate(
+            topic=c.topic, bucket="scholar_paper" if c.scholar else "paper", kind="paper", title=m["title"] or c.title,
+            url=f"https://arxiv.org/abs/{aid}", venue="arXiv", venue_short="arXiv", source_key=c.source_key,
+            authors=m["authors"] or c.authors, institutions=c.institutions, year=m["year"] or c.year,
+            published=m["published"] or c.published, abstract=m["abstract"] or c.abstract, arxiv_id=aid,
+            pdf_url=f"https://arxiv.org/pdf/{aid}", scholar=c.scholar, notes=list(dict.fromkeys([f"列于 {c.venue}", *c.notes]))))
+        log.info("post %s is the page of arXiv %s: the paper is read instead", c.url, aid)
+    return out
 
 
 def merge_blog_and_paper(cands: list[Candidate]) -> list[Candidate]:
@@ -470,6 +520,7 @@ def fulltext_ready(cands: list[Candidate], report: SourceReport | None = None) -
 
 def build_pools(seed: int, history_keys: set[str], rng: random.Random, report: SourceReport) -> dict[str, list[Candidate]]:
     cands = gather(seed, rng, report, history_keys)
+    cands = papers_behind_pages(cands)
     cands = dedupe(cands, history_keys)
     cands = merge_blog_and_paper(cands)
     cands = [c for c in cands if title_key(c.title) and (c.abstract or c.content or c.teaser_only)]

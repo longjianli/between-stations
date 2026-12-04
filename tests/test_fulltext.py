@@ -134,12 +134,19 @@ class Acquire(unittest.TestCase):
 
     def test_posts(self) -> None:
         post = dict(kind="post", bucket="industry_blog", url="https://blog.example/post")
-        st = fulltext.acquire(cand(content=sentences("Post", 60), **post))
+        with mock.patch.object(fulltext, "_page", lambda url: ""):
+            st = fulltext.acquire(cand(content=sentences("Post", 60), **post))
         self.assertTrue(st.complete)
         with mock.patch.object(fulltext, "_page", lambda url: "Short teaser text. " * 20):
             st = fulltext.acquire(cand(content="Teaser.", teaser_only=True, **post))
         self.assertFalse(st.complete)
         self.assertIn("teaser", st.why)
+        # a paper's landing page (Truthful AI's /papers/ pages: about 1,700 characters) is not a post to write from
+        with mock.patch.object(fulltext, "_page", lambda url: ""):
+            st = fulltext.acquire(cand(content=sentences("Page", 23), **post))
+        self.assertLess(len(st.body), config.POST_MIN_CHARS)
+        self.assertFalse(st.complete)
+        self.assertIn("post text only", st.why)
 
 
 class PoolCheck(unittest.TestCase):

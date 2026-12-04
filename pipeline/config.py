@@ -108,7 +108,7 @@ MIN_SOURCE_CHARS = 700               # never write from less than this much real
 # Full text (the reader's rule): an article is written only from the complete source. A paper's main text is
 # read from start to finish (references and appendix are left out); a paper without one is skipped.
 PAPER_MIN_MAIN_CHARS = 8000          # a shorter "main text" is an abstract page or a broken extraction
-POST_MIN_CHARS = 1500                # a shorter post is a link or a teaser
+POST_MIN_CHARS = 3000                # a shorter post is a link, a teaser or a paper's landing page (an abstract)
 TEASER_MIN_CHARS = 3000              # a paywalled post counts only if its public page has this much
 FULLTEXT_MAX_CHARS = 220000          # a longer main text cannot be read in one pass: the paper is skipped
 REFERENCES_MAX_CHARS = 120000        # the reference list next to it (to check names and years, not to read): the

@@ -266,7 +266,7 @@ def _paper(c: Candidate, st: SourceText) -> None:
 
 def _post(c: Candidate, st: SourceText) -> None:
     body = c.content or ""
-    if len(body) < 2500:
+    if len(body) < config.POST_MIN_CHARS + 1000:     # a feed that gives less often cuts the post short
         page = safe(f"page:{c.url}", _page, c.url, default="") or ""
         if len(page) > len(body):
             body = page
