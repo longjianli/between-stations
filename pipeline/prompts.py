@@ -58,9 +58,9 @@ EDITOR_MODE_EXPLOIT = "请紧密结合以下《读者品味画像》，优先挑
 EDITOR_MODE_EXPLORE = ("本次为「随机探索模式」，请**刻意忽略**读者以往的阅读偏好，完全以“思想本身是否足够惊艳、反直觉或具有跨学科启发”为唯一标准，"
                        "帮读者拓宽视野。")
 
-EDITOR_LLM_BALANCE = """llm 主题今天共选 3 篇（每篇单独挑选），请做轻度的来源与题材平衡：
-- 3 篇中至少 1 篇是顶级学者/实验室的学术研究（论文或学者、课题组博客），至少 1 篇是高质量的工业界工程/研究博客；
-- 避免 3 篇撞在同一个细分话题上。
+EDITOR_LLM_BALANCE = """llm 主题今天共选 {total} 篇（每篇单独挑选），请做轻度的来源与题材平衡：
+- {total} 篇中至少 1 篇是顶级学者/实验室的学术研究（论文或学者、课题组博客），至少 1 篇是高质量的工业界工程/研究博客；
+- 同一个细分话题最多 {max_per_sub} 篇。
 今天已选：{picked}
 {constraint}"""
 
@@ -76,7 +76,8 @@ def editor_prompt(topic: str, cards: str, n: int, mode: str, taste_md: str, llm_
     label, sources = TOPIC_DESC[topic]
     parts = [EDITOR_INTRO.format(n=n, topic_label=label, topic_sources=sources)]
     if topic == "llm":
-        parts.append(EDITOR_LLM_BALANCE.format(picked=llm_picked or "（尚无）", constraint=llm_constraint).rstrip())
+        parts.append(EDITOR_LLM_BALANCE.format(total=config.DAILY_QUOTA["llm"], max_per_sub=config.LLM_MAX_PER_SUBTOPIC,
+                                               picked=llm_picked or "（尚无）", constraint=llm_constraint).rstrip())
     mode_text = EDITOR_MODE_EXPLOIT.format(taste_profile_md=taste_md.strip()) if mode == "exploit" else EDITOR_MODE_EXPLORE
     parts.append("当前筛选模式：\n" + mode_text)
     hint = ""

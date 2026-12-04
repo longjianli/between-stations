@@ -1,6 +1,6 @@
 # 两站之间 · Between Stations
 
-给地铁通勤准备的离线优先个人阅读站。每天美东时间 05:00，GitHub Actions 从统计、经济、AI 三个方向的顶刊、预印本、学者博客和业界研究博客里挑 7 篇（stat 2 / econ 2 / llm 3），每篇写成中英双语 × 科普版 / 进阶版四个版本，发布到 GitHub Pages。手机「添加到主屏幕」后，整个文章库连同公式字体都缓存在本机，没信号也能读。
+给地铁通勤准备的离线优先个人阅读站。每天美东时间 05:00，GitHub Actions 从统计、经济、AI 三个方向的顶刊、预印本、学者博客和业界研究博客里挑 12 篇（stat 4 / econ 4 / llm 4），每篇写成中英双语 × 科普版 / 进阶版四个版本，发布到 GitHub Pages。手机「添加到主屏幕」后，整个文章库连同公式字体都缓存在本机，没信号也能读。旧文章不会删除：首页底部「全部往期」按日期列出每一期，右上角 ★ 是收藏夹。
 
 <p>
 <img src="docs/screenshots/home-mobile-light.png" width="250" alt="首页（浅色）">
@@ -74,6 +74,7 @@
 2. **在手机上填一次**：网站右上角「设置」→ GitHub 同步。所有者和仓库名会按网址自动填好，分支 `main`，文件 `feedback.json`；粘贴 token 后点「测试连接」。
 3. **日常使用**：读完在文章底部点 👍 喜欢 / 👎 不感兴趣，可加标签（如「直觉很棒」「太偏技术」）和一句话。离线时先存在本机队列，有网时点顶部「同步偏好」合并写入 `feedback.json`。
 4. 第二天的流水线发现新反馈后，先把它提炼成不超过 200 字的 `taste_profile.md`，再用于 60% 的「偏好精选」名额。
+5. **收藏也一起同步**：卡片右上角的 ☆、文章顶部和底部的「☆ 收藏」都能收藏，右上角 ★ 进入「我的收藏」。收藏的增减会随「同步偏好」写进 `feedback.json` 的 `favorites` 字段（按时间以最后一次操作为准）；换手机或清了浏览器数据后，填好 token 点一次「同步偏好」就能恢复。
 
 token 的边界：
 
@@ -87,20 +88,20 @@ token 的边界：
 
 ```
 feedback.json ──(有新反馈)──▶ taste_profile.md（≤200 字）
-信源 ─▶ 三个候选池（stat ~20 / econ ~20 / llm 28），用 history.json 去重
+信源 ─▶ 三个候选池（stat ~24 / econ ~24 / llm 28），用 history.json 去重
       └─ 每个名额独立掷骰：60% 偏好精选（注入画像）/ 40% 随机探索（不注入），记入 selection_mode
          └─ 主编选 1 篇 ─▶ 取全文（只有摘要时联网核实）─▶ 双语双深度写作 ─▶ 质检（最多修订 2 次）
             └─ 不合格就换一篇候选，每个名额最多试 3 篇
-发布：site/data/articles.json（最近 3 期全文 + 全部目录）+ site/data/archive/YYYY-MM.json（按月分片）
+发布：site/data/articles.json（最近 3 期全文 + 全部目录）+ site/data/archive/YYYY-MM-DD.json（每期一个分片，发布后不再变）
 ```
 
 候选池每天按新的随机种子重新组装：
 
 | 主题 | 池子 | 构成（约数） |
 |---|---|---|
-| stat · 2 篇 | 20 | AoS（含前身 AMS）/ JASA / Biometrika / JRSS-B 自 1950 年以来的经典随机抽样 9 + 最新文章 6；学者博客 3；精选学者论文 3 |
-| econ · 2 篇 | 20 | Top-5 经典抽样 8 + 最新 5；顶尖机构的 arXiv econ.TH / NBER 工作论文 3；商业博客 4；学者论文 2 |
-| llm · 3 篇 | 28 | arXiv cs.AI/CL/LG/GT 与 OpenAlex（顶校、顶级实验室、顶会门控 + 重点方向检索）9；精选学者论文 5；业界研究博客 10；学者博客 5 |
+| stat · 4 篇 | 24 | AoS（含前身 AMS）/ JASA / Biometrika / JRSS-B 自 1950 年以来的经典随机抽样 9 + 最新文章 6；学者博客 3；精选学者论文 3；余下名额从各类补足 |
+| econ · 4 篇 | 24 | Top-5 经典抽样 8 + 最新 5；顶尖机构的 arXiv econ.TH / NBER 工作论文 3；商业博客 4；学者论文 2；余下名额从各类补足 |
+| llm · 4 篇 | 28 | arXiv cs.AI/CL/LG/GT 与 OpenAlex（顶校、顶级实验室、顶会门控 + 重点方向检索）9；精选学者论文 5；业界研究博客 10；学者博客 5 |
 
 期刊只走官方 RSS、Crossref API（按 `published-online` 倒序）和 OpenAlex（`sample` + 每日随机 `seed`），不爬期刊网页。
 
@@ -115,12 +116,12 @@ feedback.json ──(有新反馈)──▶ taste_profile.md（≤200 字）
 - **博客优先**：同一项研究既有学者博客又有 arXiv 论文时保留博客，论文作为「相关论文」附在来源信息里。`source_url` 永远是真实抓到的链接。
 - **优雅降级**：每个信源单独抓取，失败只记日志不中断。Actions 运行摘要里有信源健康表；某个主页改版只会让它当天缺席。
 
-### llm 每日 3 篇（补充调整）
+### 每日配额：每个主题 4 篇
 
-- `DAILY_QUOTA = {"stat": 2, "econ": 2, "llm": 3}`，每天 7 篇；llm 候选池扩大到 28（25–30 之间），即「28 选 3」。
+- `DAILY_QUOTA = {"stat": 4, "econ": 4, "llm": 4}`，每天 12 篇；stat / econ 候选池 24、llm 候选池 28，即「24 选 4」「28 选 4」。
 - 每一篇独立掷 60/40 骰子，各自记录 `selection_mode`。
-- **平衡约束**：3 篇里至少 1 篇顶级学者或实验室的学术论文、至少 1 篇业界工程/研究博客。这是代码层面强制的：剩下的名额只够补齐时，主编只能看到缺的那一类。主编还会标注子方向，避免 3 篇落在同一个子方向。
-- 首页「今日精选」按 统计 / 经济 / AI 分组显示全部 7 张卡片。
+- **llm 平衡约束**：4 篇里至少 1 篇顶级学者或实验室的学术研究、至少 1 篇业界工程/研究博客。这是代码层面强制的：剩下的名额只够补齐时，主编只能看到缺的那一类。主编还会标注子方向，同一个子方向最多 2 篇（`LLM_MAX_PER_SUBTOPIC`）。
+- 首页「今日精选」按 统计 / 经济 / AI 分组显示全部 12 张卡片。
 
 ### 防幻觉
 
@@ -150,14 +151,14 @@ feedback.json ──(有新反馈)──▶ taste_profile.md（≤200 字）
 
 ## 五、用量与费用
 
-每天约 20–30 次模型调用：选稿 7 次（每次约 5k 输入 token），写作 7 次（每次 2k–12k 输入、约 1.5 万输出 token，含思考）加少量修订，再加摘要类文章的联网核实。每次运行的用量写在 Actions 运行摘要里。
+每天约 30–40 次模型调用：选稿 12 次（每次约 8k–10k 输入 token），写作 12 次（每次约 2 万输入、1.5 万输出 token，含思考）加少量修订，再加摘要类文章的联网核实。每次运行的用量写在 Actions 运行摘要里。
 
-- **订阅模式**（`CLAUDE_CODE_OAUTH_TOKEN`）：工作流在 GitHub 的服务器上运行官方 Claude Code（`claude -p`），用量计入你的订阅额度，不另外计费。调用集中在美东 05:00 后约半小时；额度较紧的套餐可能占掉那个 5 小时窗口的一部分。运行摘要里的「按 API 价格折算」只是参考。token 有效期一年，到期在本机重新运行 `claude setup-token`，再更新 Secret。
-- **API 模式**（`ANTHROPIC_API_KEY`）：按默认设置粗估 **US$3–7/天（约 $90–210/月）**，大头是写作的输出 token。
+- **订阅模式**（`CLAUDE_CODE_OAUTH_TOKEN`）：工作流在 GitHub 的服务器上运行官方 Claude Code（`claude -p`），用量计入你的订阅额度，不另外计费。调用集中在美东 05:00 后约 40 分钟；额度较紧的套餐可能占掉那个 5 小时窗口的一部分。运行摘要里的「按 API 价格折算」只是参考。token 有效期一年，到期在本机重新运行 `claude setup-token`，再更新 Secret。
+- **API 模式**（`ANTHROPIC_API_KEY`）：按默认设置粗估 **US$6–10/天（约 $180–300/月）**，大头是写作的输出 token。
 - 两种模式下，把 `BS_EFFORT_WRITER` 设为 `medium`、`BS_WEB_RESEARCH` 设为 `0`，或用 `BS_MODEL` 换更小的模型，都能明显降低消耗。
 - 条款：Anthropic 文档说明 `claude setup-token` 生成的 token 可以用在 CI 等脚本环境；条款同时说明订阅额度按普通的个人使用设计，为他人提供产品或服务应改用 API key。本项目只供你个人阅读。
 
-GitHub Actions 对公开仓库免费；私有仓库每天约用 30–60 分钟额度。
+GitHub Actions 对公开仓库免费；私有仓库每天约用 40–70 分钟额度。
 
 ## 六、本地运行与测试
 
@@ -196,7 +197,7 @@ site/                  网站（Pages 发布这个目录）
   index.html  manifest.json  sw.js
   assets/              app.js（单页应用）、md.js（Markdown + 公式）、app.css、boot.js、icons/
   vendor/katex/        本地 KaTeX（JS、CSS、字体，不用 CDN）
-  data/                articles.json、archive/YYYY-MM.json（流水线生成）
+  data/                articles.json、archive/YYYY-MM-DD.json（流水线生成）
 pipeline/              每日流水线（Python）
   config.py            配额、信源、学者池、质检参数
   sources/             openalex / crossref / arxiv / feeds（RSS、sitemap、HTML 索引）

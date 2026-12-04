@@ -19,7 +19,7 @@
  */
 'use strict';
 const { chromium } = require('playwright');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -30,6 +30,22 @@ const SITE = path.join(ROOT, 'site');
 const SHOTS = path.join(ROOT, 'docs', 'screenshots');
 const WANT_SHOTS = process.argv.includes('--screens');
 const MOUNT = 'between-stations';
+
+// The checks run against the seven sample articles, not whatever real editions site/data holds:
+// a scratch copy of the site gets its data/ from samples/ (scripts/build_samples.py --out).
+function buildFixture() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-fixture-'));
+  const site = path.join(dir, 'site');
+  const realData = path.join(SITE, 'data');
+  fs.cpSync(SITE, site, { recursive: true, dereference: true, preserveTimestamps: true,
+    filter: (src) => src !== realData && src.indexOf(realData + path.sep) !== 0 });
+  const r = spawnSync('python3', [path.join(ROOT, 'scripts', 'build_samples.py'), '--out', site], { cwd: ROOT, encoding: 'utf8' });
+  if (r.status !== 0) { throw new Error('build_samples.py --out failed: ' + r.stdout + r.stderr); }
+  return { dir, site, index: JSON.parse(fs.readFileSync(path.join(site, 'data', 'articles.json'), 'utf8')) };
+}
+const FIXTURE = buildFixture();
+const SHARD = FIXTURE.index.shards[0].path;                       // data/archive/<edition date>.json
+const SHARD_PAT = SHARD.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\?v=';
 
 let passed = 0;
 const failures = [];
@@ -48,7 +64,7 @@ function freePort() {
 
 async function startServer() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-serve-'));
-  fs.symlinkSync(SITE, path.join(dir, MOUNT));
+  fs.symlinkSync(FIXTURE.site, path.join(dir, MOUNT));
   const port = await freePort();
   const proc = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1', '--directory', dir], { stdio: 'ignore' });
   const base = `http://127.0.0.1:${port}/${MOUNT}/`;
@@ -100,12 +116,12 @@ async function phaseA(browser, base) {
   // service worker: controller, shell + data caches
   await page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 15000 });
   check(true, 'service worker controls the page');
-  const dataCached = await pollPage(page, async () => {
+  const dataCached = await pollPage(page, async (pat) => {
     const c = await caches.open('bs-data-v1');
     const keys = (await c.keys()).map((k) => k.url);
-    return keys.some((u) => /\/data\/archive\/2026-12\.json\?v=/.test(u)) && keys.some((u) => /\/data\/articles\.json$/.test(u));
-  });
-  check(dataCached, 'articles.json and the monthly shard are in the data cache');
+    return keys.some((u) => new RegExp(pat).test(u)) && keys.some((u) => /\/data\/articles\.json$/.test(u));
+  }, SHARD_PAT);
+  check(dataCached, 'articles.json and the edition shard (' + SHARD + ') are in the data cache');
   const shell = await page.evaluate(async () => {
     const names = await caches.keys();
     const s = names.find((n) => n.indexOf('bs-shell-') === 0);
@@ -130,6 +146,25 @@ async function phaseA(browser, base) {
   check(await src.count() === 1 && /^https:\/\//.test(await src.getAttribute('href')) && (await src.getAttribute('target')) === '_blank', 'top "查看原始论文 ↗" button links to the real source');
   check(await page.locator('.source-bottom .btn-source').count() === 1, 'bottom source button present');
   check(/偏好精选|随机探索/.test(await textOf(page, '.source-top')), 'top source block shows the selection mode');
+
+  // favorites: header entry, the top and bottom toggles stay in step, 我的收藏 lists the article
+  check(await page.locator('.masthead a.tool-fav[href="#/favorites"]').count() === 1, 'header has a ★ link to 我的收藏');
+  const favTop = page.locator('.source-top .fav-toggle');
+  check(await favTop.count() === 1 && (await favTop.innerText()).indexOf('☆') === 0, 'top of the article offers ☆ 收藏');
+  await favTop.click();
+  check((await favTop.innerText()).indexOf('★') === 0 && (await textOf(page, '.article-nav .fav-toggle')).indexOf('★') === 0,
+    'top ☆ saves the article and the bottom button follows');
+  const favId = await page.getAttribute('.reader', 'data-id');
+  const favq = await page.evaluate(() => JSON.parse(localStorage.getItem('bs.favq') || '[]'));
+  check(favq.length === 1 && favq[0].id === favId && favq[0].on === true && !!favq[0].title, 'the favorite is queued for sync, with its title');
+  check(await page.locator('.masthead [data-action="sync"] .badge').innerText() === '1', 'sync badge counts the queued favorite');
+  await page.click('.masthead a.tool-fav');
+  await page.waitForSelector('.favorites .row');
+  check(await page.locator('.favorites .row').count() === 1 && (await page.getAttribute('.favorites .row', 'data-id')) === favId,
+    '我的收藏 lists the saved article');
+  check(await page.getAttribute('.masthead a.tool-fav', 'aria-current') === 'page', 'header ★ is marked current on 我的收藏');
+  await page.goBack();
+  await page.waitForSelector('.reader-title');
 
   await page.click('.seg [data-depth="detailed"]');
   await page.waitForSelector('.prose .katex');
@@ -248,10 +283,41 @@ async function phaseC(browser, base) {
   check(f2.events.length === 2 && f2.events[0].ts <= f2.events[1].ts, 'second sync merged into existing file after a 409 retry');
   check(calls.filter((c) => /^PUT/.test(c)).length === 3, 'PUT attempted 3 times in total (1 + 409 + retry)');
 
-  // sync with nothing pending
+  // favorites go to feedback.json as a last-writer-wins map
+  await page.goto(base + '#/');
+  await page.waitForSelector('.toc-item');
+  await page.click('.toc-item[data-id="' + ids[2] + '"] .fav-btn');
+  check(await page.locator('.masthead [data-action="sync"] .badge').innerText() === '1', 'a card ☆ queues one favorite change');
   await page.click('.masthead [data-action="sync"]');
-  await page.waitForFunction(() => /没有待同步/.test(document.getElementById('toast').textContent));
-  check(true, 'sync with an empty queue says there is nothing to sync');
+  await page.waitForFunction(() => /收藏已同步/.test(document.getElementById('toast').textContent), null, { timeout: 8000 });
+  const f3 = JSON.parse(fileContent);
+  check(f3.favorites && f3.favorites[ids[2]] && f3.favorites[ids[2]].on === true && !!f3.favorites[ids[2]].title && f3.events.length === 2,
+    'favorite written to feedback.json (favorites map) next to the 2 events');
+  check(await page.evaluate(() => JSON.parse(localStorage.getItem('bs.favq') || '[]').length) === 0, 'favorite queue cleared after sync');
+
+  // a new phone: no local favorites, nothing queued → sync restores them from feedback.json
+  await page.evaluate(() => { localStorage.removeItem('bs.fav'); localStorage.removeItem('bs.favq'); });
+  await page.goto(base + '#/favorites');
+  await page.waitForSelector('.favorites .empty');
+  const putsBefore = putCount;
+  await page.click('.masthead [data-action="sync"]');
+  await page.waitForFunction(() => /已恢复 1 篇收藏/.test(document.getElementById('toast').textContent), null, { timeout: 8000 });
+  await page.waitForSelector('.favorites .row');
+  check((await page.getAttribute('.favorites .row', 'data-id')) === ids[2] && putCount === putsBefore,
+    'sync on a fresh device restores the favorite without writing anything');
+
+  // removing it syncs as on:false
+  await page.goto(base + '#/');
+  await page.waitForSelector('.toc-item');
+  await page.click('.toc-item[data-id="' + ids[2] + '"] .fav-btn');
+  await page.click('.masthead [data-action="sync"]');
+  await page.waitForFunction(() => /收藏已同步/.test(document.getElementById('toast').textContent), null, { timeout: 8000 });
+  check(JSON.parse(fileContent).favorites[ids[2]].on === false, 'removing a favorite syncs as on:false');
+
+  // sync with nothing pending only pulls
+  await page.click('.masthead [data-action="sync"]');
+  await page.waitForFunction(() => /已是最新/.test(document.getElementById('toast').textContent), null, { timeout: 8000 });
+  check(true, 'sync with nothing pending says everything is up to date');
 
   // settings modal: token stored locally, never rendered in clear by default
   await page.click('.masthead [data-action="settings"]');
@@ -318,7 +384,7 @@ async function startCopyServer() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-copy-'));
   // Keep the original mtimes: http.server's Last-Modified has 1 s granularity, so a copy and a
   // rewrite in the same second would be answered with 304 and the update would never show.
-  fs.cpSync(SITE, path.join(dir, MOUNT), { recursive: true, dereference: true, preserveTimestamps: true });
+  fs.cpSync(FIXTURE.site, path.join(dir, MOUNT), { recursive: true, dereference: true, preserveTimestamps: true });
   const port = await freePort();
   const proc = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1', '--directory', dir], { stdio: 'ignore' });
   const base = `http://127.0.0.1:${port}/${MOUNT}/`;
@@ -340,15 +406,15 @@ async function phaseD(browser) {
     await page.goto(srv.base);
     await page.waitForSelector('.toc-item');
     await page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 15000 });
-    const warmed = await pollPage(page, async () => {
+    const warmed = await pollPage(page, async (pat) => {
       const keys = (await (await caches.open('bs-data-v1')).keys()).map((k) => k.url);
-      return keys.some((u) => /archive\/2026-12\.json\?v=/.test(u));
-    });
+      return keys.some((u) => new RegExp(pat).test(u));
+    }, SHARD_PAT);
     check(warmed, 'first visit caches the current shard');
 
     // Publish "tomorrow's" data: new title in articles.json and a new shard version.
     const idxPath = path.join(srv.site, 'data', 'articles.json');
-    const shardPath = path.join(srv.site, 'data', 'archive', '2026-12.json');
+    const shardPath = path.join(srv.site, SHARD);
     const idx = JSON.parse(fs.readFileSync(idxPath, 'utf8'));
     const shard = JSON.parse(fs.readFileSync(shardPath, 'utf8'));
     const NEW_TITLE = '更新后的标题：数据已刷新';
@@ -367,22 +433,22 @@ async function phaseD(browser) {
     await page.waitForSelector('.toc-item');
     await page.waitForFunction((t) => document.querySelector('.toc-item .toc-title').textContent === t, NEW_TITLE, { timeout: 15000 });
     check(true, 'changed articles.json reaches the home page via DATA_UPDATED (no manual refresh)');
-    const shardKeys = await pollPage(page, async (v) => {
+    const shardKeys = await pollPage(page, async ([v, pat]) => {
       const keys = (await (await caches.open('bs-data-v1')).keys()).map((k) => k.url);
-      const list = keys.filter((u) => /archive\/2026-12\.json\?v=/.test(u));
+      const list = keys.filter((u) => new RegExp(pat).test(u));
       return list.length === 1 && list[0].indexOf('v=' + v) !== -1 ? list : null;
-    }, idx.shards[0].v);
+    }, [idx.shards[0].v, SHARD_PAT]);
     check(!!shardKeys, `new shard version cached, old one (${oldV}) pruned`);
-    const shardText2 = await page.evaluate(async (v) => {
-      const r = await fetch('data/archive/2026-12.json?v=' + v);
+    const shardText2 = await page.evaluate(async ([shard, v]) => {
+      const r = await fetch(shard + '?v=' + v);
       return (await r.json()).articles[0].zh.title;
-    }, idx.shards[0].v);
+    }, [SHARD, idx.shards[0].v]);
     check(shardText2 === NEW_TITLE, 'shard served from cache has the new content');
     // A page still holding yesterday's index asks for the old version: it is answered, but must
     // neither be stored nor prune today's version.
-    await page.evaluate((v) => fetch('data/archive/2026-12.json?v=' + v).then((r) => r.text()), oldV);
-    const afterStale = await page.evaluate(async () => (await (await caches.open('bs-data-v1')).keys())
-      .map((k) => k.url).filter((u) => /archive\/2026-12\.json/.test(u)));
+    await page.evaluate(([shard, v]) => fetch(shard + '?v=' + v).then((r) => r.text()), [SHARD, oldV]);
+    const afterStale = await page.evaluate(async (shard) => (await (await caches.open('bs-data-v1')).keys())
+      .map((k) => k.url).filter((u) => u.indexOf(shard) !== -1), SHARD);
     check(afterStale.length === 1 && afterStale[0].indexOf('v=' + idx.shards[0].v) !== -1,
       "a stale request for yesterday's shard version does not replace today's: " + afterStale.map((u) => u.replace(/^.*\?/, '?')).join(', '));
 
@@ -464,7 +530,7 @@ async function phaseB(a, server) {
   await page.click('.fb-tag[data-tag="太偏技术"]');
   const q = await page.evaluate(() => JSON.parse(localStorage.getItem('bs.queue') || '[]'));
   check(q.length === 1 && q[0].vote === 'dislike' && q[0].tags.indexOf('太偏技术') !== -1, 'offline 👎 + tag stored in the local queue');
-  check(await page.locator('.masthead [data-action="sync"] .badge').innerText() === '1', 'offline: sync badge shows 1');
+  check(await page.locator('.masthead [data-action="sync"] .badge').innerText() === '2', 'offline: sync badge shows 2 (the 👎 and the favorite from phase A)');
   await page.evaluate(() => localStorage.setItem('bs.gh', JSON.stringify({ owner: 'me', repo: 'reader', token: 'x' })));
   await page.click('.masthead [data-action="sync"]');
   await page.waitForFunction(() => /离线/.test(document.getElementById('toast').textContent), null, { timeout: 4000 });
@@ -473,6 +539,11 @@ async function phaseB(a, server) {
   await page.goto(server.base + '#/archive');
   await page.waitForSelector('.row');
   check(await page.locator('.row').count() === 7, 'offline archive lists 7 rows');
+  check(await page.locator('.archive .cta-row[hidden]').count() === 1, 'one edition: no "older editions" button');
+
+  await page.goto(server.base + '#/favorites');
+  await page.waitForSelector('.favorites .row');
+  check(await page.locator('.favorites .row').count() === 1, 'offline: 我的收藏 lists the favorite');
 
   // dark mode
   await page.goto(server.base + '#/');
@@ -488,6 +559,50 @@ async function phaseB(a, server) {
   await ctx.close();
 }
 
+// E. archive paging: 25 editions (the sample edition + 24 synthetic catalog-only ones)
+async function phaseE(browser, base) {
+  console.log('\nE. archive paging (25 editions)');
+  const idx = JSON.parse(JSON.stringify(FIXTURE.index));
+  const day0 = Date.parse(idx.editions[0].date + 'T12:00:00Z');
+  for (let i = 1; i <= 24; i++) {
+    const date = new Date(day0 - i * 86400000).toISOString().slice(0, 10);
+    const id = 'synthetic-' + date;
+    idx.editions.push({ date, ids: [id], sample: true });
+    idx.catalog.push({ id, date, topic: 'stat', selection_mode: 'explore', kind: 'paper', venue_short: 'Test',
+      year: 2026, title_zh: '合成往期 ' + date, title_en: 'Synthetic edition ' + date, shard: date });
+  }
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  await ctx.route(/\/data\/articles\.json(\?.*)?$/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(idx) }));
+  const page = await ctx.newPage();
+  const errors = [];
+  watchConsole(page, errors);
+
+  await page.goto(base + '#/');
+  await page.waitForSelector('.toc-item');
+  check(await page.locator('.home .ed-date').count() === 2, 'home lists only the 2 previous editions (rest under 全部往期)');
+
+  await page.goto(base + '#/archive');
+  await page.waitForSelector('.archive .row');
+  const more = page.locator('.archive .cta-row .btn');
+  check(await page.locator('.archive .ed-date').count() === 10 && await more.isVisible() && /显示更早的往期/.test(await more.innerText()),
+    'archive opens with the newest 10 editions and a 显示更早的往期 button');
+  await more.click();
+  check(await page.locator('.archive .ed-date').count() === 20, 'the button shows 10 more editions');
+
+  await page.click('.archive .row[data-id="' + FIXTURE.index.editions[0].ids[0] + '"]');
+  await page.waitForSelector('.reader-title');
+  await page.goBack();
+  await page.waitForSelector('.archive .row');
+  check(await page.locator('.archive .ed-date').count() === 20, 'back from an article: the editions already opened stay open');
+
+  await more.click();
+  check(await page.locator('.archive .ed-date').count() === 25 && await page.locator('.archive .cta-row[hidden]').count() === 1,
+    'all 25 editions listed, the button hides at the end');
+  check(await page.locator('.archive .row').count() === 7 + 24, 'every article of every edition is listed (31 rows)');
+  check(errors.length === 0, 'no console errors while paging' + (errors.length ? ': ' + errors.join(' | ') : ''));
+  await ctx.close();
+}
+
 (async () => {
   const server = await startServer();
   console.log('serving ' + server.base);
@@ -496,6 +611,7 @@ async function phaseB(a, server) {
     const a = await phaseA(browser, server.base);
     await phaseC(browser, server.base);
     await phaseD(browser);
+    await phaseE(browser, server.base);
     if (WANT_SHOTS) { await screenshots(browser, server.base); }
     await phaseB(a, server);
   } catch (e) {
@@ -505,6 +621,7 @@ async function phaseB(a, server) {
     await browser.close();
     try { server.proc.kill('SIGTERM'); } catch (e) { /* already stopped */ }
     try { fs.rmSync(server.dir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+    try { fs.rmSync(FIXTURE.dir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
   }
   console.log(`\n${failures.length ? 'FAILED' : 'OK'}: ${passed} passed, ${failures.length} failed`);
   if (failures.length) { failures.forEach((f) => console.log(' - ' + f)); process.exit(1); }

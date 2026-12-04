@@ -10,15 +10,18 @@ site/data/articles.json   (fetched stale-while-revalidate by the service worker)
   "editions": [{"date": "2026-12-04", "ids": ["..."], "sample": false}],   # newest first, every edition
   "articles": [<full article>],                    # every article of the RECENT_EDITIONS newest editions
   "catalog":  [<catalog entry>],                   # every article ever published, newest first
-  "shards":   [{"month": "2026-12", "path": "data/archive/2026-12.json", "v": "<content hash>", "count": 7}]
+  "shards":   [{"key": "2026-12-04", "month": "2026-12-04", "path": "data/archive/2026-12-04.json",
+                "v": "<content hash>", "count": 12}]
 }
 
-site/data/archive/YYYY-MM.json   (cached by the service worker under "<path>?v=<v>", cache-first)
-{"schema": 1, "month": "YYYY-MM", "articles": [<full article>, ...]}
+site/data/archive/YYYY-MM-DD.json   (cached by the service worker under "<path>?v=<v>", cache-first)
+{"schema": 1, "key": "YYYY-MM-DD", "articles": [<full article>, ...]}
 
-A full article follows samples/README_FOR_WRITERS.md. Every article lives in exactly one
-monthly shard (by its edition date); the newest editions are duplicated in articles.json so
-that the home page renders from a single request.
+A full article follows samples/README_FOR_WRITERS.md. Every article lives in exactly one shard,
+the one of its edition date, so a published shard never changes and the offline copy of the
+library grows by one small file a day. (Shards were monthly at first; the next publish rewrites
+them, and "month" repeats "key" for app.js builds from before that change.) The newest editions
+are duplicated in articles.json so that the home page renders from a single request.
 """
 from __future__ import annotations
 
@@ -40,12 +43,12 @@ TOPIC_ORDER = {"stat": 0, "econ": 1, "llm": 2}
 
 # --------------------------------------------------------------------------- corpus
 
-def _shard_month(article: dict) -> str:
-    return str(article["date"])[:7]
+def _shard_key(article: dict) -> str:
+    return str(article["date"])[:10]
 
 
 def load_corpus() -> list[dict]:
-    """All published articles (from the monthly shards), newest edition first."""
+    """All published articles (from the archive shards), newest edition first."""
     articles: dict[str, dict] = {}
     if ARCHIVE_DIR.exists():
         for p in sorted(ARCHIVE_DIR.glob("*.json")):
@@ -78,7 +81,7 @@ def catalog_entry(a: dict) -> dict:
         "year": src.get("year"),
         "title_zh": (a.get("zh") or {}).get("title"),
         "title_en": (a.get("en") or {}).get("title"),
-        "shard": _shard_month(a),
+        "shard": _shard_key(a),
     }
     if a.get("sample"):
         entry["sample"] = True
@@ -86,20 +89,21 @@ def catalog_entry(a: dict) -> dict:
 
 
 def save_corpus(articles: list[dict], updated_at: str | None = None) -> dict:
-    """Write every monthly shard plus articles.json. Returns the articles.json object."""
+    """Write every edition's shard plus articles.json. Returns the articles.json object."""
     articles = sort_articles(articles)
-    by_month: dict[str, list[dict]] = {}
+    by_key: dict[str, list[dict]] = {}
     for a in articles:
-        by_month.setdefault(_shard_month(a), []).append(a)
+        by_key.setdefault(_shard_key(a), []).append(a)
 
     ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
     shards = []
-    for month in sorted(by_month, reverse=True):
-        path = ARCHIVE_DIR / f"{month}.json"
-        text = write_json(path, {"schema": SCHEMA, "month": month, "articles": by_month[month]}, compact=True)
-        shards.append({"month": month, "path": f"data/archive/{month}.json", "v": sha(text), "count": len(by_month[month])})
+    for key in sorted(by_key, reverse=True):
+        path = ARCHIVE_DIR / f"{key}.json"
+        text = write_json(path, {"schema": SCHEMA, "key": key, "articles": by_key[key]}, compact=True)
+        shards.append({"key": key, "month": key, "path": f"data/archive/{key}.json", "v": sha(text),
+                       "count": len(by_key[key])})
     for stale in ARCHIVE_DIR.glob("*.json"):
-        if stale.stem not in by_month:
+        if stale.stem not in by_key:
             stale.unlink()
             log.info("removed empty shard %s", stale.name)
 

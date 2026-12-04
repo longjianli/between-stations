@@ -254,7 +254,7 @@ async function notifyClients(msg) {
   list.forEach((c) => c.postMessage(msg));
 }
 
-// ------------------------------------------------------------------ data: monthly shards
+// ------------------------------------------------------------------ data: one shard per edition
 
 function shardUrl(s) {
   return new URL(s.path, SCOPE).href + '?v=' + encodeURIComponent(s.v || '');

@@ -28,7 +28,7 @@ def draw_mode(rng: random.Random) -> str:
 CLS_LABEL = {"academic": "顶级学者/实验室学术研究（论文或学者博客）", "industry": "工业界工程/研究博客"}
 
 
-def _llm_constraints(pool: list[Candidate], available: list[int], picked: list[Pick]) -> tuple[list[int], str, str | None]:
+def _llm_constraints(pool: list[Candidate], available: list[int], picked: list[Pick]) -> tuple[list[int], str, list[str]]:
     """Hard balance in code (filter the list), soft sub-topic diversity in the prompt."""
     remaining = config.DAILY_QUOTA["llm"] - len(picked)
     have = {p.candidate.cls for p in picked}
@@ -40,11 +40,12 @@ def _llm_constraints(pool: list[Candidate], available: list[int], picked: list[P
             available = restricted
             notes.append("本次约束：为满足来源平衡，本篇必须从「" + "」或「".join(CLS_LABEL[k] for k in need)
                          + "」中选择（列表已只保留这一类候选）。")
-    avoid = None
     subs = [p.subtopic for p in picked if p.subtopic and p.subtopic != "other"]
-    if len(subs) >= 2 and len(set(subs)) == 1:
-        avoid = subs[0]
-        notes.append(f"本次约束：已选的两篇都属于「{config.LLM_SUBTOPIC_LABELS[avoid]}」，本篇请避开这个细分话题。")
+    avoid = sorted(s for s in set(subs) if subs.count(s) >= config.LLM_MAX_PER_SUBTOPIC)
+    if avoid:
+        labels = "」「".join(config.LLM_SUBTOPIC_LABELS.get(s, s) for s in avoid)
+        which = "这个细分话题" if len(avoid) == 1 else "这些细分话题"
+        notes.append(f"本次约束：「{labels}」已经选了 {config.LLM_MAX_PER_SUBTOPIC} 篇，本篇请避开{which}。")
     return available, "\n".join(notes), avoid
 
 
@@ -53,7 +54,7 @@ def pick_one(llm, topic: str, pool: list[Candidate], *, exclude: set[int], mode:
     available = [i for i in range(len(pool)) if i not in exclude]
     if not available:
         return None
-    constraint, avoid, picked_desc = "", None, None
+    constraint, avoid, picked_desc = "", [], None
     if topic == "llm":
         available, constraint, avoid = _llm_constraints(pool, available, picked)
         picked_desc = "；".join(f"《{p.candidate.title[:60]}》（{CLS_LABEL[p.candidate.cls]}，"
@@ -64,10 +65,12 @@ def pick_one(llm, topic: str, pool: list[Candidate], *, exclude: set[int], mode:
     messages = [{"role": "user", "content": prompt}]
     out = llm.json("editor", system=prompts.EDITOR_SYSTEM, messages=messages, schema=schema,
                    effort=config.EFFORT["editor"], max_tokens=config.MAX_TOKENS["editor"])
-    if avoid and out.get("subtopic") == avoid and len(available) > 1:
-        log.info("editor: third llm pick repeats sub-topic %s; asking once more", avoid)
+    if out.get("subtopic") in avoid and len(available) > 1:
+        crowded = out["subtopic"]
+        log.info("editor: llm pick repeats the crowded sub-topic %s; asking once more", crowded)
         messages += [{"role": "assistant", "content": json.dumps(out, ensure_ascii=False)},
-                     {"role": "user", "content": f"这一篇与前两篇同属「{config.LLM_SUBTOPIC_LABELS[avoid]}」。"
+                     {"role": "user", "content": f"「{config.LLM_SUBTOPIC_LABELS.get(crowded, crowded)}」今天已经选了 "
+                                                 f"{config.LLM_MAX_PER_SUBTOPIC} 篇。"
                                                  "请换一篇不同细分话题、同样够格的候选，重新输出 JSON。"}]
         out = llm.json("editor", system=prompts.EDITOR_SYSTEM, messages=messages, schema=schema,
                        effort=config.EFFORT["editor"], max_tokens=config.MAX_TOKENS["editor"])

@@ -12,9 +12,9 @@ from dataclasses import dataclass, field
 
 # --------------------------------------------------------------------------- daily plan
 
-DAILY_QUOTA = {"stat": 2, "econ": 2, "llm": 3}          # 7 articles per day
+DAILY_QUOTA = {"stat": 4, "econ": 4, "llm": 4}          # 12 articles per day
 EXPLOIT_PROB = 0.6                                       # 60/40 epsilon-greedy: P(exploit)=0.6, P(explore)=0.4
-POOL_SIZE = {"stat": 20, "econ": 20, "llm": 28}           # "20 选 2" / "20 选 2" / "25–30 选 3"
+POOL_SIZE = {"stat": 24, "econ": 24, "llm": 28}           # "24 选 4" / "24 选 4" / "28 选 4"
 POOL_MIN = {"stat": 6, "econ": 6, "llm": 10}               # below this the topic still runs, with a warning
 OPENALEX_SAMPLE = 15                                     # sample=15&seed=<today's random number>
 TOPICS = ("stat", "econ", "llm")
@@ -30,8 +30,10 @@ MAX_PER_SOURCE = {"default": 2, "industry_blog": 1, "business_blog": 1,   # per 
                   "api": 3}                                              # per journal / API query
 
 # llm balance (user requirement): >=1 academic (top scholar / lab paper or scholar blog) and
-# >=1 industry engineering/research blog among the 3 picks; avoid all 3 on one sub-topic.
+# >=1 industry engineering/research blog among the day's llm picks; at most LLM_MAX_PER_SUBTOPIC
+# picks on one sub-topic.
 LLM_BALANCE = {"academic": 1, "industry": 1}
+LLM_MAX_PER_SUBTOPIC = 2
 LLM_SUBTOPICS = [
     "benchmark_eval",        # Benchmark 设计与统计评测
     "interpretability",      # Mechanistic Interpretability
