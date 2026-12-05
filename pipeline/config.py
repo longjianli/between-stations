@@ -12,9 +12,9 @@ from dataclasses import dataclass, field
 
 # --------------------------------------------------------------------------- daily plan
 
-DAILY_QUOTA = {"stat": 4, "econ": 4, "llm": 4}          # 12 articles per day
+DAILY_QUOTA = {"stat": 2, "econ": 2, "llm": 2}          # 6 articles per day (the reader asked for 2 per topic)
 EXPLOIT_PROB = 0.6                                       # 60/40 epsilon-greedy: P(exploit)=0.6, P(explore)=0.4
-POOL_SIZE = {"stat": 24, "econ": 24, "llm": 34}           # "24 选 4" / "24 选 4" / "34 选 4"
+POOL_SIZE = {"stat": 24, "econ": 24, "llm": 34}           # "24 选 2" / "24 选 2" / "34 选 2"
 POOL_MIN = {"stat": 6, "econ": 6, "llm": 10}               # below this the topic still runs, with a warning
 EXTRA_MAX = 3                                            # 「再来一篇」: at most this many per run
 ADD_MAX = 4                                              # papers the reader names (run_daily --add) per run
@@ -27,7 +27,7 @@ CLASSIC_MIN_CITES = {"stat": 300, "econ": 300}           # OpenAlex citation flo
 CLASSIC_ERAS = [("1950-01-01", "1979-12-31"),            # an equal share of the sample from each era;
                 ("1980-01-01", "1999-12-31"),            # None = up to the CLASSIC_MIN_AGE cutoff
                 ("2000-01-01", None)]
-CLASSIC_MIN_PER_DAY = {"stat": 2, "econ": 2, "llm": 0}   # llm stays frontier research by design
+CLASSIC_MIN_PER_DAY = {"stat": 1, "econ": 1, "llm": 0}   # half the topic's picks; llm stays frontier research by design
 OPENALEX_SAMPLE = 21                                     # sample=7 per era &seed=<today's random number>; some
                                                          # open copies turn out not to download (fulltext_ready)
 TOPICS = ("stat", "econ", "llm")
@@ -50,7 +50,7 @@ MAX_PER_SOURCE = {"default": 2, "industry_blog": 1, "business_blog": 1,   # per 
 # >=1 industry engineering/research blog among the day's llm picks; at most LLM_MAX_PER_SUBTOPIC
 # picks on one sub-topic.
 LLM_BALANCE = {"academic": 1, "industry": 1}
-LLM_MAX_PER_SUBTOPIC = 2
+LLM_MAX_PER_SUBTOPIC = 1              # with 2 llm picks a day: two different sub-topics
 LLM_SUBTOPICS = [
     "benchmark_eval",        # Benchmark 设计与统计评测
     "interpretability",      # Mechanistic Interpretability
