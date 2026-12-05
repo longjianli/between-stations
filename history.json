@@ -274,8 +274,171 @@
         "t:a3e01b80e1a4ae53",
         "url:doi.org/10.1086/260821"
       ]
+    },
+    {
+      "id": "20261205-stat-64bce9",
+      "date": "2026-12-05",
+      "topic": "stat",
+      "title": "Identifiability of Gaussian structural equation models with equal error variances",
+      "source_url": "https://doi.org/10.1093/biomet/ast043",
+      "keys": [
+        "arxiv:1205.2536",
+        "doi:10.1093/biomet/ast043",
+        "doi:10.48550/arxiv.1205.2536",
+        "oa:W2095690451",
+        "t:9c8c34c5762c20b7",
+        "url:doi.org/10.1093/biomet/ast043"
+      ]
+    },
+    {
+      "id": "20261205-stat-5b3905",
+      "date": "2026-12-05",
+      "topic": "stat",
+      "title": "Regret Minimization and Statistical Inference in Online Decision Making with High-dimensional Covariates",
+      "source_url": "https://doi.org/10.1080/01621459.2026.2758342",
+      "keys": [
+        "arxiv:2411.06329",
+        "doi:10.1080/01621459.2026.2758342",
+        "doi:10.48550/arxiv.2411.06329",
+        "oa:W4404390989",
+        "t:7d60425760a1783b",
+        "url:doi.org/10.1080/01621459.2026.2758342"
+      ]
+    },
+    {
+      "id": "20261205-stat-cef0e3",
+      "date": "2026-12-05",
+      "topic": "stat",
+      "title": "Frontiers in Making up People",
+      "source_url": "https://www.argmin.net/p/frontiers-in-making-up-people",
+      "keys": [
+        "t:521cfd733a34f2b4",
+        "url:argmin.net/p/frontiers-in-making-up-people"
+      ]
+    },
+    {
+      "id": "20261205-stat-f8c7ef",
+      "date": "2026-12-05",
+      "topic": "stat",
+      "title": "Rotated mean-field variational inference and iterative Gaussianization",
+      "source_url": "https://doi.org/10.1093/jrsssb/qkag150",
+      "keys": [
+        "arxiv:2510.07732",
+        "doi:10.1093/jrsssb/qkag150",
+        "doi:10.48550/arxiv.2510.07732",
+        "oa:W4416398513",
+        "t:79abab30b0116d09",
+        "url:doi.org/10.1093/jrsssb/qkag150"
+      ]
+    },
+    {
+      "id": "20261205-econ-b4c3dd",
+      "date": "2026-12-05",
+      "topic": "econ",
+      "title": "The Social Learning Barrier",
+      "source_url": "https://doi.org/10.3982/ecta24769",
+      "keys": [
+        "arxiv:2504.12136",
+        "doi:10.3982/ecta24769",
+        "doi:10.48550/arxiv.2504.12136",
+        "oa:W4416543556",
+        "t:66f35c5cf1ff3e92",
+        "url:doi.org/10.3982/ecta24769"
+      ]
+    },
+    {
+      "id": "20261205-econ-eb902c",
+      "date": "2026-12-05",
+      "topic": "econ",
+      "title": "Informal Redistribution Through Work",
+      "source_url": "https://doi.org/10.3982/ecta22079",
+      "keys": [
+        "doi:10.3982/ecta22079",
+        "oa:W7225374440",
+        "t:7b79688feda481f0",
+        "url:doi.org/10.3982/ecta22079"
+      ]
+    },
+    {
+      "id": "20261205-econ-e3932d",
+      "date": "2026-12-05",
+      "topic": "econ",
+      "title": "The Uncertainty Effect: When a Risky Prospect Is Valued Less Than Its Worst Possible Outcome",
+      "source_url": "https://doi.org/10.1093/qje/121.4.1283",
+      "keys": [
+        "doi:10.1093/qje/121.4.1283",
+        "oa:W2067710930",
+        "t:fe641e8df221f3e9",
+        "url:doi.org/10.1093/qje/121.4.1283"
+      ]
+    },
+    {
+      "id": "20261205-econ-be82ed",
+      "date": "2026-12-05",
+      "topic": "econ",
+      "title": "On the Timing and Efficiency of Creative Destruction",
+      "source_url": "https://doi.org/10.2307/2946673",
+      "keys": [
+        "doi:10.2307/2946673",
+        "oa:W1996360816",
+        "t:fa3553c950be8bdd",
+        "url:doi.org/10.2307/2946673"
+      ]
+    },
+    {
+      "id": "20261205-llm-62f983",
+      "date": "2026-12-05",
+      "topic": "llm",
+      "title": "Who Should Know What? Empirical Information Design for Multi-Agent LLM Economies",
+      "source_url": "https://arxiv.org/abs/2611.07667",
+      "keys": [
+        "arxiv:2611.07667",
+        "doi:10.48550/arxiv.2611.07667",
+        "oa:W7225374911",
+        "t:778b82687eeb158c",
+        "url:arxiv.org/abs/2611.07667"
+      ]
+    },
+    {
+      "id": "20261205-llm-eb55b7",
+      "date": "2026-12-05",
+      "topic": "llm",
+      "title": "Measuring AI Uplift on a Fixed Research Task",
+      "source_url": "https://metr.org/notes/2026-11-30-measuring-ai-uplift-on-a-fixed-research-task/",
+      "keys": [
+        "t:5dd1cc387cb290e2",
+        "url:metr.org/notes/2026-11-30-measuring-ai-uplift-on-a-fixed-research-task"
+      ]
+    },
+    {
+      "id": "20261205-llm-ff8781",
+      "date": "2026-12-05",
+      "topic": "llm",
+      "title": "When Do Curricula Work?",
+      "source_url": "https://arxiv.org/abs/2012.03107",
+      "keys": [
+        "arxiv:2012.03107",
+        "doi:10.48550/arxiv.2012.03107",
+        "oa:W3112617038",
+        "t:0757aca938d5f540",
+        "url:arxiv.org/abs/2012.03107"
+      ]
+    },
+    {
+      "id": "20261205-llm-f18a15",
+      "date": "2026-12-05",
+      "topic": "llm",
+      "title": "Latent Fourier Transform",
+      "source_url": "https://proceedings.iclr.cc/paper_files/paper/2026/hash/3ae02df8061edeba2acc6f79294fa8e0-Abstract-Conference.html",
+      "keys": [
+        "arxiv:2604.17986",
+        "doi:10.48550/arxiv.2604.17986",
+        "oa:W7155031772",
+        "t:f8a27a0ddcb0a60f",
+        "url:proceedings.iclr.cc/paper_files/paper/2026/hash/3ae02df8061edeba2acc6f79294fa8e0-Abstract-Conference.html"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-05T03:44:43Z"
+  "updated_at": "2026-12-05T18:33:18Z"
 }
