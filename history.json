@@ -261,8 +261,21 @@
         "t:7539cb892d87397a",
         "url:doi.org/10.1214/13-aos1140"
       ]
+    },
+    {
+      "id": "20261204-econ-59d33e",
+      "date": "2026-12-04",
+      "topic": "econ",
+      "title": "Education and Self-Selection",
+      "source_url": "https://doi.org/10.1086/260821",
+      "keys": [
+        "doi:10.1086/260821",
+        "oa:W2016846642",
+        "t:a3e01b80e1a4ae53",
+        "url:doi.org/10.1086/260821"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-04T23:02:17Z"
+  "updated_at": "2026-12-05T03:44:43Z"
 }
