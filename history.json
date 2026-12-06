@@ -437,8 +437,92 @@
         "t:f8a27a0ddcb0a60f",
         "url:proceedings.iclr.cc/paper_files/paper/2026/hash/3ae02df8061edeba2acc6f79294fa8e0-Abstract-Conference.html"
       ]
+    },
+    {
+      "id": "20261206-stat-3cfd78",
+      "date": "2026-12-06",
+      "topic": "stat",
+      "title": "Batch predictive inference",
+      "source_url": "https://doi.org/10.1214/26-aos2678",
+      "keys": [
+        "arxiv:2409.13990",
+        "doi:10.1214/26-aos2678",
+        "doi:10.48550/arxiv.2409.13990",
+        "oa:W4403785600",
+        "t:4d48a3ff6ba55cd6",
+        "url:doi.org/10.1214/26-aos2678"
+      ]
+    },
+    {
+      "id": "20261206-stat-6dc42f",
+      "date": "2026-12-06",
+      "topic": "stat",
+      "title": "The sparsity and bias of the Lasso selection in high-dimensional linear regression",
+      "source_url": "https://doi.org/10.1214/07-aos520",
+      "keys": [
+        "arxiv:0808.0967",
+        "doi:10.1214/07-aos520",
+        "doi:10.48550/arxiv.0808.0967",
+        "oa:W2147631685",
+        "t:9693fbcb0cf0d94e",
+        "url:doi.org/10.1214/07-aos520"
+      ]
+    },
+    {
+      "id": "20261206-econ-516eb1",
+      "date": "2026-12-06",
+      "topic": "econ",
+      "title": "From Predictive Algorithms to the Automatic Generation of Anomalies",
+      "source_url": "https://doi.org/10.3982/ecta22958",
+      "keys": [
+        "arxiv:2404.10111",
+        "doi:10.3982/ecta22958",
+        "doi:10.48550/arxiv.2404.10111",
+        "oa:W4394907060",
+        "t:c548da287b58d91d",
+        "url:doi.org/10.3982/ecta22958"
+      ]
+    },
+    {
+      "id": "20261206-econ-89cf23",
+      "date": "2026-12-06",
+      "topic": "econ",
+      "title": "Voting Behavior and Information Aggregation in Elections With Private Information",
+      "source_url": "https://doi.org/10.2307/2171878",
+      "keys": [
+        "doi:10.2307/2171878",
+        "oa:W2165084594",
+        "t:e3cedc1d54c6fbe9",
+        "url:doi.org/10.2307/2171878"
+      ]
+    },
+    {
+      "id": "20261206-llm-6eba32",
+      "date": "2026-12-06",
+      "topic": "llm",
+      "title": "OpenAI perplexity shows a trend break, but we don’t see this in agentic capability measures like ECI and MCI. We present a possible reconciliation: models differ in their ability to utilize multiple output tokens.",
+      "source_url": "https://metr.org/notes/2026-12-05-possible-explanation-for-trend-break-discrepancies/",
+      "keys": [
+        "t:15d48744210bbc20",
+        "url:metr.org/notes/2026-12-05-possible-explanation-for-trend-break-discrepancies"
+      ]
+    },
+    {
+      "id": "20261206-llm-0a448b",
+      "date": "2026-12-06",
+      "topic": "llm",
+      "title": "Students Parrot Their Teachers: Membership Inference on Model Distillation",
+      "source_url": "https://proceedings.neurips.cc/paper_files/paper/2023/hash/8b07d224a643b02e7571e083578a86d2-Abstract-Conference.html",
+      "keys": [
+        "arxiv:2303.03446",
+        "doi:10.48550/arxiv.2303.03446",
+        "doi:10.52202/075280-1921",
+        "oa:W7133228119",
+        "t:a15270b3a62624b5",
+        "url:proceedings.neurips.cc/paper_files/paper/2023/hash/8b07d224a643b02e7571e083578a86d2-Abstract-Conference.html"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-05T18:33:18Z"
+  "updated_at": "2026-12-06T18:02:37Z"
 }
