@@ -521,8 +521,89 @@
         "t:a15270b3a62624b5",
         "url:proceedings.neurips.cc/paper_files/paper/2023/hash/8b07d224a643b02e7571e083578a86d2-Abstract-Conference.html"
       ]
+    },
+    {
+      "id": "20261207-stat-1805b9",
+      "date": "2026-12-07",
+      "topic": "stat",
+      "title": "Blessing of dimension in Bayesian inference on covariance matrices",
+      "source_url": "https://doi.org/10.1093/jrsssb/qkag147",
+      "keys": [
+        "arxiv:2404.03805",
+        "doi:10.1093/jrsssb/qkag147",
+        "doi:10.48550/arxiv.2404.03805",
+        "oa:W4394591286",
+        "t:7e90d29478f2f4d5",
+        "url:doi.org/10.1093/jrsssb/qkag147"
+      ]
+    },
+    {
+      "id": "20261207-stat-ec7d2d",
+      "date": "2026-12-07",
+      "topic": "stat",
+      "title": "A Scalable Bootstrap for Massive Data",
+      "source_url": "https://doi.org/10.1111/rssb.12050",
+      "keys": [
+        "arxiv:1112.5016",
+        "doi:10.1111/rssb.12050",
+        "doi:10.48550/arxiv.1112.5016",
+        "oa:W2146774335",
+        "t:24dd75a27746ca75",
+        "url:doi.org/10.1111/rssb.12050"
+      ]
+    },
+    {
+      "id": "20261207-econ-5dcea3",
+      "date": "2026-12-07",
+      "topic": "econ",
+      "title": "Two‐Sided Markets Shaped by Platform‐Guided Search",
+      "source_url": "https://doi.org/10.3982/ecta22288",
+      "keys": [
+        "doi:10.3982/ecta22288",
+        "oa:W7236836422",
+        "t:45682b046fe0ad2b",
+        "url:doi.org/10.3982/ecta22288"
+      ]
+    },
+    {
+      "id": "20261207-econ-5e65eb",
+      "date": "2026-12-07",
+      "topic": "econ",
+      "title": "A Constant Recontracting Model of Sovereign Debt",
+      "source_url": "https://doi.org/10.3386/w2088",
+      "keys": [
+        "doi:10.3386/w2088",
+        "oa:W2027828163",
+        "t:81fad7ffcf4adf1f",
+        "url:doi.org/10.3386/w2088"
+      ]
+    },
+    {
+      "id": "20261207-llm-27d5b9",
+      "date": "2026-12-07",
+      "topic": "llm",
+      "title": "Can coding agents accelerate social science?",
+      "source_url": "https://www.anthropic.com/research/social-science-rct",
+      "keys": [
+        "t:e48d3c5c3f744354",
+        "url:anthropic.com/research/social-science-rct"
+      ]
+    },
+    {
+      "id": "20261207-llm-dcdcd3",
+      "date": "2026-12-07",
+      "topic": "llm",
+      "title": "Network Sparsity Unlocks the Scaling Potential of Deep Reinforcement Learning",
+      "source_url": "https://proceedings.mlr.press/v267/ma25l.html",
+      "keys": [
+        "arxiv:2506.17204",
+        "doi:10.48550/arxiv.2506.17204",
+        "oa:W4417539754",
+        "t:3a7606686809350d",
+        "url:proceedings.mlr.press/v267/ma25l.html"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-06T18:02:37Z"
+  "updated_at": "2026-12-08T00:08:21Z"
 }
