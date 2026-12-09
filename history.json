@@ -602,8 +602,89 @@
         "t:3a7606686809350d",
         "url:proceedings.mlr.press/v267/ma25l.html"
       ]
+    },
+    {
+      "id": "20261208-stat-aa487f",
+      "date": "2026-12-08",
+      "topic": "stat",
+      "title": "How should we aggregate ratings? Accounting for personal rating scales via Wasserstein barycenters",
+      "source_url": "https://doi.org/10.1080/01621459.2026.2766214",
+      "keys": [
+        "arxiv:2410.00865",
+        "doi:10.1080/01621459.2026.2766214",
+        "doi:10.48550/arxiv.2410.00865",
+        "oa:W4403826385",
+        "t:1178c41bb28f1754",
+        "url:doi.org/10.1080/01621459.2026.2766214"
+      ]
+    },
+    {
+      "id": "20261208-stat-6ffe80",
+      "date": "2026-12-08",
+      "topic": "stat",
+      "title": "High-dimensional graphs and variable selection with the Lasso",
+      "source_url": "https://doi.org/10.1214/009053606000000281",
+      "keys": [
+        "arxiv:math/0608017",
+        "doi:10.1214/009053606000000281",
+        "doi:10.48550/arxiv.math/0608017",
+        "oa:W2010824638",
+        "t:580c99f5fcc65220",
+        "url:doi.org/10.1214/009053606000000281"
+      ]
+    },
+    {
+      "id": "20261208-econ-a6164c",
+      "date": "2026-12-08",
+      "topic": "econ",
+      "title": "The AI Efficient Market Hypothesis: Ensemble Arbitrage and Model Monoculture",
+      "source_url": "https://arxiv.org/abs/2612.11677",
+      "keys": [
+        "arxiv:2612.11677",
+        "doi:10.48550/arxiv.2612.11677",
+        "t:4c3fca95b08ae03b",
+        "url:arxiv.org/abs/2612.11677"
+      ]
+    },
+    {
+      "id": "20261208-econ-ea331f",
+      "date": "2026-12-08",
+      "topic": "econ",
+      "title": "Does Income Inequality Lead to Consumption Inequality? Evidence and Theory1",
+      "source_url": "https://doi.org/10.1111/j.1467-937x.2006.00373.x",
+      "keys": [
+        "doi:10.1111/j.1467-937x.2006.00373.x",
+        "oa:W2171956741",
+        "t:23f67caf869e047e",
+        "url:doi.org/10.1111/j.1467-937x.2006.00373.x"
+      ]
+    },
+    {
+      "id": "20261208-llm-ec0230",
+      "date": "2026-12-08",
+      "topic": "llm",
+      "title": "How we measure alignment",
+      "source_url": "https://openai.com/index/how-we-measure-alignment",
+      "keys": [
+        "t:1607e2f241bd57c8",
+        "url:openai.com/index/how-we-measure-alignment"
+      ]
+    },
+    {
+      "id": "20261208-llm-aff18f",
+      "date": "2026-12-08",
+      "topic": "llm",
+      "title": "Mass-Editing Memory in a Transformer",
+      "source_url": "https://arxiv.org/abs/2210.07229",
+      "keys": [
+        "arxiv:2210.07229",
+        "doi:10.48550/arxiv.2210.07229",
+        "oa:W4306313145",
+        "t:8dd3276db2f766ec",
+        "url:arxiv.org/abs/2210.07229"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-08T00:08:21Z"
+  "updated_at": "2026-12-09T00:22:34Z"
 }
