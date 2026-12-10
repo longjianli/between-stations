@@ -776,8 +776,22 @@
         "t:e8244bdbc5808eaa",
         "url:proceedings.mlr.press/v306/kwon26b.html"
       ]
+    },
+    {
+      "id": "20261209-stat-53f8c3",
+      "date": "2026-12-09",
+      "topic": "stat",
+      "title": "Fairness in Learning: Classic and Contextual Bandits",
+      "source_url": "https://arxiv.org/abs/1605.07139",
+      "keys": [
+        "arxiv:1605.07139",
+        "doi:10.48550/arxiv.1605.07139",
+        "oa:W2962771056",
+        "t:b38d5dc18965acd2",
+        "url:arxiv.org/abs/1605.07139"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-10T05:12:16Z"
+  "updated_at": "2026-12-10T05:29:35Z"
 }
