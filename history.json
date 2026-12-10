@@ -683,8 +683,87 @@
         "t:8dd3276db2f766ec",
         "url:arxiv.org/abs/2210.07229"
       ]
+    },
+    {
+      "id": "20261209-stat-129aa7",
+      "date": "2026-12-09",
+      "topic": "stat",
+      "title": "An exact distribution-free test for means of nonnegative random variables",
+      "source_url": "https://doi.org/10.1093/biomet/asag081",
+      "keys": [
+        "arxiv:2607.08415",
+        "doi:10.1093/biomet/asag081",
+        "doi:10.48550/arxiv.2607.08415",
+        "oa:W7167943161",
+        "t:3f59dfbe1c053ab4",
+        "url:doi.org/10.1093/biomet/asag081"
+      ]
+    },
+    {
+      "id": "20261209-stat-6b7e38",
+      "date": "2026-12-09",
+      "topic": "stat",
+      "title": "Exact and Approximate Stepdown Methods for Multiple Hypothesis Testing",
+      "source_url": "https://doi.org/10.1198/016214504000000539",
+      "keys": [
+        "doi:10.1198/016214504000000539",
+        "oa:W3124231044",
+        "t:80ca4fefdca34ae3",
+        "url:doi.org/10.1198/016214504000000539"
+      ]
+    },
+    {
+      "id": "20261209-econ-cfb17b",
+      "date": "2026-12-09",
+      "topic": "econ",
+      "title": "When Better AI Negotiators Make Worse Markets",
+      "source_url": "https://arxiv.org/abs/2612.11839",
+      "keys": [
+        "arxiv:2612.11839",
+        "doi:10.48550/arxiv.2612.11839",
+        "t:7d1aa3c8fe07ac99",
+        "url:arxiv.org/abs/2612.11839"
+      ]
+    },
+    {
+      "id": "20261209-econ-5295e3",
+      "date": "2026-12-09",
+      "topic": "econ",
+      "title": "Income Distribution and Macroeconomics",
+      "source_url": "https://doi.org/10.2307/2297811",
+      "keys": [
+        "doi:10.2307/2297811",
+        "oa:W1590922483",
+        "t:a247e055408b3ff3",
+        "url:doi.org/10.2307/2297811"
+      ]
+    },
+    {
+      "id": "20261209-llm-956768",
+      "date": "2026-12-09",
+      "topic": "llm",
+      "title": "The political economy of multi-agent governance",
+      "source_url": "https://www.anthropic.com/research/multi-agent-governance",
+      "keys": [
+        "t:2677c7a20b068aaf",
+        "url:anthropic.com/research/multi-agent-governance"
+      ]
+    },
+    {
+      "id": "20261209-llm-27d80e",
+      "date": "2026-12-09",
+      "topic": "llm",
+      "title": "Improving Screening Processes via Calibrated Subset Selection",
+      "source_url": "https://proceedings.mlr.press/v162/wang22j.html",
+      "keys": [
+        "arxiv:2202.01147",
+        "doi:10.48550/arxiv.2202.01147",
+        "oa:W4221151604",
+        "t:9dd27305ec275487",
+        "url:proceedings.mlr.press/v162/wang22j.html"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-09T00:22:34Z"
+  "updated_at": "2026-12-10T00:21:16Z"
 }
