@@ -762,8 +762,22 @@
         "t:9dd27305ec275487",
         "url:proceedings.mlr.press/v162/wang22j.html"
       ]
+    },
+    {
+      "id": "20261209-llm-e53aa8",
+      "date": "2026-12-09",
+      "topic": "llm",
+      "title": "AI Engram: In Search of Memory Traces in Artificial Intelligence",
+      "source_url": "https://proceedings.mlr.press/v306/kwon26b.html",
+      "keys": [
+        "arxiv:2606.14997",
+        "doi:10.48550/arxiv.2606.14997",
+        "oa:W7164918086",
+        "t:e8244bdbc5808eaa",
+        "url:proceedings.mlr.press/v306/kwon26b.html"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-10T00:21:16Z"
+  "updated_at": "2026-12-10T05:12:16Z"
 }
