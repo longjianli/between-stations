@@ -790,8 +790,85 @@
         "t:b38d5dc18965acd2",
         "url:arxiv.org/abs/1605.07139"
       ]
+    },
+    {
+      "id": "20261210-stat-9737bd",
+      "date": "2026-12-10",
+      "topic": "stat",
+      "title": "Optimized conformal selection: powerful selective inference after data-dependent score construction",
+      "source_url": "https://doi.org/10.1093/jrsssb/qkag139",
+      "keys": [
+        "arxiv:2411.17983",
+        "doi:10.1093/jrsssb/qkag139",
+        "doi:10.48550/arxiv.2411.17983",
+        "oa:W4404990366",
+        "t:b180bdee24df881e",
+        "url:doi.org/10.1093/jrsssb/qkag139"
+      ]
+    },
+    {
+      "id": "20261210-stat-364f7f",
+      "date": "2026-12-10",
+      "topic": "stat",
+      "title": "Limits to Simulated Growth",
+      "source_url": "https://www.argmin.net/p/limits-to-simulated-growth",
+      "keys": [
+        "t:f40ef9fee9778f4d",
+        "url:argmin.net/p/limits-to-simulated-growth"
+      ]
+    },
+    {
+      "id": "20261210-econ-ad27d8",
+      "date": "2026-12-10",
+      "topic": "econ",
+      "title": "Collateral Crises",
+      "source_url": "https://doi.org/10.1257/aer.104.2.343",
+      "keys": [
+        "doi:10.1257/aer.104.2.343",
+        "oa:W4238874844",
+        "t:cb95060f08340cbc",
+        "url:doi.org/10.1257/aer.104.2.343"
+      ]
+    },
+    {
+      "id": "20261210-econ-4733c8",
+      "date": "2026-12-10",
+      "topic": "econ",
+      "title": "Putting the ‘Finance’ Into ‘Public Finance’: A Theory of Capital Gains Taxation",
+      "source_url": "https://doi.org/10.3982/ecta24013",
+      "keys": [
+        "doi:10.3982/ecta24013",
+        "oa:W7167704310",
+        "t:2cadc15c127916d5",
+        "url:doi.org/10.3982/ecta24013"
+      ]
+    },
+    {
+      "id": "20261210-llm-de34ed",
+      "date": "2026-12-10",
+      "topic": "llm",
+      "title": "Emergent World Representations: Exploring a Sequence Model Trained on a Synthetic Task",
+      "source_url": "https://arxiv.org/abs/2210.13382",
+      "keys": [
+        "arxiv:2210.13382",
+        "doi:10.48550/arxiv.2210.13382",
+        "oa:W4307413986",
+        "t:05d7555e17076886",
+        "url:arxiv.org/abs/2210.13382"
+      ]
+    },
+    {
+      "id": "20261210-llm-437794",
+      "date": "2026-12-10",
+      "topic": "llm",
+      "title": "Understanding the acceleration in AI capabilities",
+      "source_url": "https://www.anthropic.com/research/acceleration-in-ai-capabilities",
+      "keys": [
+        "t:9f5e1d158443b77d",
+        "url:anthropic.com/research/acceleration-in-ai-capabilities"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-10T05:29:35Z"
+  "updated_at": "2026-12-11T02:37:44Z"
 }
