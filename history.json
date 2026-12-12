@@ -867,8 +867,90 @@
         "t:9f5e1d158443b77d",
         "url:anthropic.com/research/acceleration-in-ai-capabilities"
       ]
+    },
+    {
+      "id": "20261211-stat-1dfb3a",
+      "date": "2026-12-11",
+      "topic": "stat",
+      "title": "Variance Estimation Using Refitted Cross-Validation in Ultrahigh Dimensional Regression",
+      "source_url": "https://doi.org/10.1111/j.1467-9868.2011.01005.x",
+      "keys": [
+        "arxiv:1004.5178",
+        "doi:10.1111/j.1467-9868.2011.01005.x",
+        "doi:10.48550/arxiv.1004.5178",
+        "oa:W2111162388",
+        "t:30cec8233963fb80",
+        "url:doi.org/10.1111/j.1467-9868.2011.01005.x"
+      ]
+    },
+    {
+      "id": "20261211-stat-058b3f",
+      "date": "2026-12-11",
+      "topic": "stat",
+      "title": "Sub-Cauchy Sampling: Escaping the Dark Side of the Moon",
+      "source_url": "https://doi.org/10.1093/biomet/asag080",
+      "keys": [
+        "arxiv:2601.11066",
+        "doi:10.1093/biomet/asag080",
+        "doi:10.48550/arxiv.2601.11066",
+        "oa:W7124719894",
+        "t:15e89718fbafa5e2",
+        "url:doi.org/10.1093/biomet/asag080"
+      ]
+    },
+    {
+      "id": "20261211-econ-fe3481",
+      "date": "2026-12-11",
+      "topic": "econ",
+      "title": "On Efficient Distribution with Private Information",
+      "source_url": "https://doi.org/10.2307/2297858",
+      "keys": [
+        "doi:10.2307/2297858",
+        "oa:W1780438474",
+        "t:277300d614d3c4db",
+        "url:doi.org/10.2307/2297858"
+      ]
+    },
+    {
+      "id": "20261211-econ-8e8696",
+      "date": "2026-12-11",
+      "topic": "econ",
+      "title": "Microeconomic Origins of Macroeconomic Tail Risks",
+      "source_url": "https://doi.org/10.1257/aer.20151086",
+      "keys": [
+        "doi:10.1257/aer.20151086",
+        "oa:W3123299105",
+        "t:fe065d4ebdc829e8",
+        "url:doi.org/10.1257/aer.20151086"
+      ]
+    },
+    {
+      "id": "20261211-llm-9e35d6",
+      "date": "2026-12-11",
+      "topic": "llm",
+      "title": "Privacy Auditing with One (1) Training Run",
+      "source_url": "https://proceedings.neurips.cc/paper_files/paper/2023/hash/9a6f6e0d6781d1cb8689192408946d73-Abstract-Conference.html",
+      "keys": [
+        "arxiv:2305.08846",
+        "doi:10.48550/arxiv.2305.08846",
+        "doi:10.52202/075280-2143",
+        "oa:W7133219637",
+        "t:623abaf35b3ea69f",
+        "url:proceedings.neurips.cc/paper_files/paper/2023/hash/9a6f6e0d6781d1cb8689192408946d73-Abstract-Conference.html"
+      ]
+    },
+    {
+      "id": "20261211-llm-990fc2",
+      "date": "2026-12-11",
+      "topic": "llm",
+      "title": "Ambitious mechanistic estimation",
+      "source_url": "https://www.alignmentforum.org/posts/eG9usfcFGtC8okkrS/ambitious-mechanistic-estimation",
+      "keys": [
+        "t:5ed3eb2e73dd1d19",
+        "url:alignmentforum.org/posts/eG9usfcFGtC8okkrS/ambitious-mechanistic-estimation"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-11T02:37:44Z"
+  "updated_at": "2026-12-12T02:35:13Z"
 }
