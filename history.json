@@ -949,8 +949,87 @@
         "t:5ed3eb2e73dd1d19",
         "url:alignmentforum.org/posts/eG9usfcFGtC8okkrS/ambitious-mechanistic-estimation"
       ]
+    },
+    {
+      "id": "20261212-stat-50204b",
+      "date": "2026-12-12",
+      "topic": "stat",
+      "title": "A Mechanism Design Alternative to Individual Calibration",
+      "source_url": "https://ermongroup.github.io/blog/mechanism/",
+      "keys": [
+        "t:6c262204b6e34a30",
+        "url:ermongroup.github.io/blog/mechanism"
+      ]
+    },
+    {
+      "id": "20261212-stat-b1e9f4",
+      "date": "2026-12-12",
+      "topic": "stat",
+      "title": "Causal Inference by using Invariant Prediction: Identification and Confidence Intervals",
+      "source_url": "https://doi.org/10.1111/rssb.12167",
+      "keys": [
+        "arxiv:1501.01332",
+        "doi:10.1111/rssb.12167",
+        "doi:10.48550/arxiv.1501.01332",
+        "oa:W1905064697",
+        "t:86f1e50995a24834",
+        "url:doi.org/10.1111/rssb.12167"
+      ]
+    },
+    {
+      "id": "20261212-econ-c418e4",
+      "date": "2026-12-12",
+      "topic": "econ",
+      "title": "Memorization Justifies Spatial Cross-Validation: A Minimax Theory of Fold Geometry Under Dependence",
+      "source_url": "https://arxiv.org/abs/2612.07170",
+      "keys": [
+        "arxiv:2612.07170",
+        "doi:10.48550/arxiv.2612.07170",
+        "oa:W7247340406",
+        "t:9a926d10439c05c9",
+        "url:arxiv.org/abs/2612.07170"
+      ]
+    },
+    {
+      "id": "20261212-econ-70ef8b",
+      "date": "2026-12-12",
+      "topic": "econ",
+      "title": "Using Privileged Information to Manipulate Markets: Insiders, Gurus, and Credibility",
+      "source_url": "https://doi.org/10.2307/2118369",
+      "keys": [
+        "doi:10.2307/2118369",
+        "oa:W1528656328",
+        "t:6d52e4a00b3dca35",
+        "url:doi.org/10.2307/2118369"
+      ]
+    },
+    {
+      "id": "20261212-llm-adbf5c",
+      "date": "2026-12-12",
+      "topic": "llm",
+      "title": "A is for Absorption: Studying Feature Splitting and Absorption in Sparse Autoencoders",
+      "source_url": "https://proceedings.neurips.cc/paper_files/paper/2025/hash/764ff7477b8e24dbe01531f6791e8bdf-Abstract-Conference.html",
+      "keys": [
+        "arxiv:2409.14507",
+        "doi:10.48550/arxiv.2409.14507",
+        "doi:10.52202/085713-2755",
+        "oa:W4403851170",
+        "t:35d75704be73c8ba",
+        "url:proceedings.neurips.cc/paper_files/paper/2025/hash/764ff7477b8e24dbe01531f6791e8bdf-Abstract-Conference.html"
+      ]
+    },
+    {
+      "id": "20261212-llm-14b755",
+      "date": "2026-12-12",
+      "topic": "llm",
+      "title": "How do AI agents behave when facing human and AI adversaries?",
+      "source_url": "https://metr.org/notes/2026-12-11-agents-vs-adversaries/",
+      "keys": [
+        "t:825533ce9315a13a",
+        "url:metr.org/notes/2026-12-11-agents-vs-adversaries"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-12T02:35:13Z"
+  "updated_at": "2026-12-13T01:13:15Z"
 }
