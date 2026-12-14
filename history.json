@@ -1028,8 +1028,85 @@
         "t:825533ce9315a13a",
         "url:metr.org/notes/2026-12-11-agents-vs-adversaries"
       ]
+    },
+    {
+      "id": "20261213-stat-e6a920",
+      "date": "2026-12-13",
+      "topic": "stat",
+      "title": "Go for Two to Know Exactly What You Need",
+      "source_url": "https://www.argmin.net/p/go-for-two-to-know-exactly-what-you",
+      "keys": [
+        "t:3d223a8424ee52ae",
+        "url:argmin.net/p/go-for-two-to-know-exactly-what-you"
+      ]
+    },
+    {
+      "id": "20261213-stat-0034fd",
+      "date": "2026-12-13",
+      "topic": "stat",
+      "title": "Efficient implementation of Markov chain Monte Carlo when using an unbiased likelihood estimator",
+      "source_url": "https://doi.org/10.1093/biomet/asu075",
+      "keys": [
+        "arxiv:1210.1871",
+        "doi:10.1093/biomet/asu075",
+        "doi:10.48550/arxiv.1210.1871",
+        "oa:W2123726866",
+        "t:9b3b8ebab0b0b866",
+        "url:doi.org/10.1093/biomet/asu075"
+      ]
+    },
+    {
+      "id": "20261213-econ-008d76",
+      "date": "2026-12-13",
+      "topic": "econ",
+      "title": "When Should AI Overturn a Human Decision? Controversy at the 2026 World Cup and a $\\sqrt{2/π}$ Solution",
+      "source_url": "https://arxiv.org/abs/2611.11819",
+      "keys": [
+        "arxiv:2611.11819",
+        "doi:10.48550/arxiv.2611.11819",
+        "oa:W7225717982",
+        "t:8c7e86c5caaa60b9",
+        "url:arxiv.org/abs/2611.11819"
+      ]
+    },
+    {
+      "id": "20261213-econ-93d9d6",
+      "date": "2026-12-13",
+      "topic": "econ",
+      "title": "Competition and Incentives with Motivated Agents",
+      "source_url": "https://doi.org/10.1257/0002828054201413",
+      "keys": [
+        "doi:10.1257/0002828054201413",
+        "oa:W2168421867",
+        "t:e2062ce2857f8a14",
+        "url:doi.org/10.1257/0002828054201413"
+      ]
+    },
+    {
+      "id": "20261213-llm-f9c715",
+      "date": "2026-12-13",
+      "topic": "llm",
+      "title": "On Statistical Bias In Active Learning: How and When to Fix It",
+      "source_url": "https://arxiv.org/abs/2101.11665",
+      "keys": [
+        "arxiv:2101.11665",
+        "doi:10.48550/arxiv.2101.11665",
+        "t:e90b0dc6a0a056e5",
+        "url:arxiv.org/abs/2101.11665"
+      ]
+    },
+    {
+      "id": "20261213-llm-09ff88",
+      "date": "2026-12-13",
+      "topic": "llm",
+      "title": "How good are Fable 5.2 and GPT-6.2 Astra at real work?",
+      "source_url": "https://epoch.ai/publications/how-good-are-fable-5-2-and-gpt-6-2-astra-at-real-work",
+      "keys": [
+        "t:23a73359fbef517e",
+        "url:epoch.ai/publications/how-good-are-fable-5-2-and-gpt-6-2-astra-at-real-work"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-13T01:13:15Z"
+  "updated_at": "2026-12-14T00:50:02Z"
 }
