@@ -4,8 +4,11 @@
 # workflow fires at 09:00 UTC (05:00 EDT) and 10:00 UTC (05:00 EST). The schedule gate
 # (python -m pipeline.schedule) turns the run that comes too early, and any run after today's edition
 # exists, into a no-op of a few seconds, or, when the reader has deleted articles in the app (synced
-# feedback.json), into a short run that only takes them off the site (mode=removals, no Claude). The
-# 12:23 UTC run is a catch-up for the occasional scheduled run that GitHub delays or drops.
+# feedback.json), into a short run that only takes them off the site (mode=removals, no Claude).
+# GitHub starts scheduled runs late, by 8 to 17 hours in December 2026 (each of those editions came out in
+# the afternoon or evening), so the workflow is also started every hour: whatever the delay, one of those
+# runs comes within the hour after 05:00 and publishes the edition. The gate job settles the rest in a few
+# seconds, before the generate job and its concurrency group, so they never stand in a waiting run's place.
 #
 # Manual run: Actions > Daily edition > Run workflow, then pick an action. The reader's 「再来一篇」 button
 # starts the same thing through the API (action extra), with the fine-grained token saved on the phone.
@@ -21,6 +24,7 @@ on:
     - cron: "0 9 * * *"
     - cron: "0 10 * * *"
     - cron: "23 12 * * *"
+    - cron: "41 * * * *"           # every hour: GitHub's scheduled runs come hours late (see above)
   workflow_dispatch:
     inputs:
       action:
@@ -45,9 +49,28 @@ permissions:
   contents: read
 
 jobs:
+  # Scheduled runs only: is an edition (or a removal) due? Most hourly runs end here. The generate job checks
+  # again once it has the concurrency group, because a run ahead of it may have just published the edition.
+  gate:
+    name: Schedule gate
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+      - id: gate
+        run: python3 -m pipeline.schedule
+
   generate:
     name: Generate today's edition
-    if: github.event_name != 'push' && inputs.action != 'deploy-only'
+    needs: gate
+    if: >-
+      !cancelled() && github.event_name != 'push' && inputs.action != 'deploy-only' &&
+      (github.event_name != 'schedule' || needs.gate.outputs.run == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
