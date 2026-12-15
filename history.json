@@ -1120,8 +1120,88 @@
         "t:bfe17cda4549a159",
         "url:doi.org/10.1198/jasa.2009.tm08651"
       ]
+    },
+    {
+      "id": "20261215-stat-3e93e4",
+      "date": "2026-12-15",
+      "topic": "stat",
+      "title": "On the design-dependent suboptimality of the Lasso",
+      "source_url": "https://doi.org/10.1093/biomet/asag082",
+      "keys": [
+        "arxiv:2402.00382",
+        "doi:10.1093/biomet/asag082",
+        "doi:10.48550/arxiv.2402.00382",
+        "oa:W4391505449",
+        "t:a668399375241e89",
+        "url:doi.org/10.1093/biomet/asag082"
+      ]
+    },
+    {
+      "id": "20261215-stat-912af4",
+      "date": "2026-12-15",
+      "topic": "stat",
+      "title": "Identifying the Effects of SNAP (Food Stamps) on Child Health Outcomes When Participation Is Endogenous and Misreported",
+      "source_url": "https://doi.org/10.1080/01621459.2012.682828",
+      "keys": [
+        "doi:10.1080/01621459.2012.682828",
+        "oa:W1548901437",
+        "t:14ffb4327c9d88be",
+        "url:doi.org/10.1080/01621459.2012.682828"
+      ]
+    },
+    {
+      "id": "20261215-econ-0bee15",
+      "date": "2026-12-15",
+      "topic": "econ",
+      "title": "Truth-telling by Third-party Auditors and the Response of Polluting Firms: Experimental Evidence from India*",
+      "source_url": "https://doi.org/10.1093/qje/qjt024",
+      "keys": [
+        "doi:10.1093/qje/qjt024",
+        "oa:W2081446015",
+        "t:202037ef5a0e08de",
+        "url:doi.org/10.1093/qje/qjt024"
+      ]
+    },
+    {
+      "id": "20261215-econ-c31d76",
+      "date": "2026-12-15",
+      "topic": "econ",
+      "title": "Network-Based Information Costs",
+      "source_url": "https://arxiv.org/abs/2612.12655",
+      "keys": [
+        "arxiv:2612.12655",
+        "doi:10.48550/arxiv.2612.12655",
+        "oa:W7248879070",
+        "t:49636bdac9b318fb",
+        "url:arxiv.org/abs/2612.12655"
+      ]
+    },
+    {
+      "id": "20261215-llm-3f2252",
+      "date": "2026-12-15",
+      "topic": "llm",
+      "title": "DISCOVERING AND EXPLAINING THE REPRESENTATION BOTTLENECK OF DNNS",
+      "source_url": "https://arxiv.org/abs/2111.06236",
+      "keys": [
+        "arxiv:2111.06236",
+        "doi:10.48550/arxiv.2111.06236",
+        "oa:W3214224969",
+        "t:107b53572594fa4a",
+        "url:arxiv.org/abs/2111.06236"
+      ]
+    },
+    {
+      "id": "20261215-llm-054d20",
+      "date": "2026-12-15",
+      "topic": "llm",
+      "title": "Interpreting a recent acceleration in pretraining loss",
+      "source_url": "https://metr.org/blog/2026-11-24-interpreting-a-recent-acceleration-in-pretraining-loss/",
+      "keys": [
+        "t:cf803050fd8e9703",
+        "url:metr.org/blog/2026-11-24-interpreting-a-recent-acceleration-in-pretraining-loss"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-15T05:11:06Z"
+  "updated_at": "2026-12-15T10:46:37Z"
 }
