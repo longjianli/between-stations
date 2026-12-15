@@ -1105,8 +1105,23 @@
         "t:23a73359fbef517e",
         "url:epoch.ai/publications/how-good-are-fable-5-2-and-gpt-6-2-astra-at-real-work"
       ]
+    },
+    {
+      "id": "20261213-stat-81470f",
+      "date": "2026-12-13",
+      "topic": "stat",
+      "title": "A Statistical Framework for Differential Privacy",
+      "source_url": "https://doi.org/10.1198/jasa.2009.tm08651",
+      "keys": [
+        "arxiv:0811.2501",
+        "doi:10.1198/jasa.2009.tm08651",
+        "doi:10.48550/arxiv.0811.2501",
+        "oa:W2074006684",
+        "t:bfe17cda4549a159",
+        "url:doi.org/10.1198/jasa.2009.tm08651"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-14T00:50:02Z"
+  "updated_at": "2026-12-15T05:11:06Z"
 }
