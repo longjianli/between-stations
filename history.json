@@ -1200,8 +1200,88 @@
         "t:cf803050fd8e9703",
         "url:metr.org/blog/2026-11-24-interpreting-a-recent-acceleration-in-pretraining-loss"
       ]
+    },
+    {
+      "id": "20261216-stat-d49351",
+      "date": "2026-12-16",
+      "topic": "stat",
+      "title": "Controlling the false discovery rate via knockoffs",
+      "source_url": "https://doi.org/10.1214/15-aos1337",
+      "keys": [
+        "arxiv:1404.5609",
+        "doi:10.1214/15-aos1337",
+        "doi:10.48550/arxiv.1404.5609",
+        "oa:W2109177042",
+        "t:a829b0644b65dd26",
+        "url:doi.org/10.1214/15-aos1337"
+      ]
+    },
+    {
+      "id": "20261216-stat-a5cf95",
+      "date": "2026-12-16",
+      "topic": "stat",
+      "title": "Minimum Volume Conformal Sets for Multivariate Regression",
+      "source_url": "https://doi.org/10.1080/01621459.2026.2692078",
+      "keys": [
+        "arxiv:2503.19068",
+        "doi:10.1080/01621459.2026.2692078",
+        "doi:10.48550/arxiv.2503.19068",
+        "oa:W7166534643",
+        "t:acc59322fc81d801",
+        "url:doi.org/10.1080/01621459.2026.2692078"
+      ]
+    },
+    {
+      "id": "20261216-econ-7af638",
+      "date": "2026-12-16",
+      "topic": "econ",
+      "title": "Robust Advice from Artificial Intelligence",
+      "source_url": "https://arxiv.org/abs/2612.19770",
+      "keys": [
+        "arxiv:2612.19770",
+        "doi:10.48550/arxiv.2612.19770",
+        "oa:W7252307785",
+        "t:0b54139a0d42618a",
+        "url:arxiv.org/abs/2612.19770"
+      ]
+    },
+    {
+      "id": "20261216-econ-e437cd",
+      "date": "2026-12-16",
+      "topic": "econ",
+      "title": "Promises and Partnership",
+      "source_url": "https://doi.org/10.1111/j.1468-0262.2006.00719.x",
+      "keys": [
+        "doi:10.1111/j.1468-0262.2006.00719.x",
+        "oa:W3123273141",
+        "t:e1981562afa0c24e",
+        "url:doi.org/10.1111/j.1468-0262.2006.00719.x"
+      ]
+    },
+    {
+      "id": "20261216-llm-3e0e02",
+      "date": "2026-12-16",
+      "topic": "llm",
+      "title": "A Universal Law of Robustness via Isoperimetry",
+      "source_url": "https://proceedings.neurips.cc/paper_files/paper/2021/hash/f197002b9a0853eca5e046d9ca4663d5-Abstract.html",
+      "keys": [
+        "oa:W7237370000",
+        "t:6d3504039d3c09d6",
+        "url:proceedings.neurips.cc/paper_files/paper/2021/hash/f197002b9a0853eca5e046d9ca4663d5-Abstract.html"
+      ]
+    },
+    {
+      "id": "20261216-llm-ed911e",
+      "date": "2026-12-16",
+      "topic": "llm",
+      "title": "Measuring model capabilities for pacing the frontier",
+      "source_url": "https://www.anthropic.com/research/measuring-capabilities-pacing-frontier",
+      "keys": [
+        "t:5c9d0e70e55b69ef",
+        "url:anthropic.com/research/measuring-capabilities-pacing-frontier"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-15T10:46:37Z"
+  "updated_at": "2026-12-16T19:45:38Z"
 }
