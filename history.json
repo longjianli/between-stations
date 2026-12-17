@@ -1280,8 +1280,75 @@
         "t:5c9d0e70e55b69ef",
         "url:anthropic.com/research/measuring-capabilities-pacing-frontier"
       ]
+    },
+    {
+      "id": "20261217-stat-5db517",
+      "date": "2026-12-17",
+      "topic": "stat",
+      "title": "Learning Without Mixing: Towards A Sharp Analysis of Linear System Identification",
+      "source_url": "https://arxiv.org/abs/1802.08334",
+      "keys": [
+        "arxiv:1802.08334",
+        "doi:10.48550/arxiv.1802.08334",
+        "oa:W2788862106",
+        "t:dc243f161398fdfc",
+        "url:arxiv.org/abs/1802.08334"
+      ]
+    },
+    {
+      "id": "20261217-econ-25763b",
+      "date": "2026-12-17",
+      "topic": "econ",
+      "title": "Learning from Viral Information",
+      "source_url": "https://doi.org/10.1093/restud/rdag141",
+      "keys": [
+        "arxiv:2210.01267",
+        "doi:10.1093/restud/rdag141",
+        "doi:10.48550/arxiv.2210.01267",
+        "oa:W4302305822",
+        "t:b85036b4be76da1f",
+        "url:doi.org/10.1093/restud/rdag141"
+      ]
+    },
+    {
+      "id": "20261217-econ-4e7ec9",
+      "date": "2026-12-17",
+      "topic": "econ",
+      "title": "Temporal Resolution of Uncertainty and Dynamic Choice Theory",
+      "source_url": "https://doi.org/10.2307/1913656",
+      "keys": [
+        "doi:10.2307/1913656",
+        "oa:W2132807882",
+        "t:e7559ecfd7abc303",
+        "url:doi.org/10.2307/1913656"
+      ]
+    },
+    {
+      "id": "20261217-llm-be8c0d",
+      "date": "2026-12-17",
+      "topic": "llm",
+      "title": "Debating with More Persuasive LLMs Leads to More Truthful Answers",
+      "source_url": "https://proceedings.mlr.press/v235/khan24a.html",
+      "keys": [
+        "arxiv:2402.06782",
+        "doi:10.48550/arxiv.2402.06782",
+        "oa:W4391800466",
+        "t:d3eec721791d8cb5",
+        "url:proceedings.mlr.press/v235/khan24a.html"
+      ]
+    },
+    {
+      "id": "20261217-llm-a99963",
+      "date": "2026-12-17",
+      "topic": "llm",
+      "title": "Testing the limits of inference scaling for research mathematics",
+      "source_url": "https://epoch.ai/publications/inference-scaling-research-mathematics",
+      "keys": [
+        "t:d4ceac709b8637a9",
+        "url:epoch.ai/publications/inference-scaling-research-mathematics"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-16T19:45:38Z"
+  "updated_at": "2026-12-17T15:51:51Z"
 }
