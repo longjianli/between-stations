@@ -1347,8 +1347,88 @@
         "t:d4ceac709b8637a9",
         "url:epoch.ai/publications/inference-scaling-research-mathematics"
       ]
+    },
+    {
+      "id": "20261218-stat-08cc10",
+      "date": "2026-12-18",
+      "topic": "stat",
+      "title": "Asymptotic calibration",
+      "source_url": "https://doi.org/10.1093/biomet/85.2.379",
+      "keys": [
+        "doi:10.1093/biomet/85.2.379",
+        "oa:W4255572858",
+        "t:5cd658ff5cb06b56",
+        "url:doi.org/10.1093/biomet/85.2.379"
+      ]
+    },
+    {
+      "id": "20261218-stat-4d764c",
+      "date": "2026-12-18",
+      "topic": "stat",
+      "title": "Mini-batch Estimation for Deep Cox Models: Statistical Foundations and Practical Guidance",
+      "source_url": "https://doi.org/10.1080/01621459.2026.2644611",
+      "keys": [
+        "arxiv:2408.02839",
+        "doi:10.1080/01621459.2026.2644611",
+        "doi:10.48550/arxiv.2408.02839",
+        "oa:W4403445207",
+        "t:58e4ecf5999dafcf",
+        "url:doi.org/10.1080/01621459.2026.2644611"
+      ]
+    },
+    {
+      "id": "20261218-econ-15d47f",
+      "date": "2026-12-18",
+      "topic": "econ",
+      "title": "AI Booms or AI Bubbles: Uncertainty about Who Gains from AI",
+      "source_url": "https://arxiv.org/abs/2612.24388",
+      "keys": [
+        "arxiv:2612.24388",
+        "doi:10.48550/arxiv.2612.24388",
+        "oa:W7252624613",
+        "t:550c81ac43c6c538",
+        "url:arxiv.org/abs/2612.24388"
+      ]
+    },
+    {
+      "id": "20261218-econ-447fdb",
+      "date": "2026-12-18",
+      "topic": "econ",
+      "title": "Rationalizable Strategic Behavior",
+      "source_url": "https://doi.org/10.2307/1911196",
+      "keys": [
+        "doi:10.2307/1911196",
+        "oa:W2162593497",
+        "t:ab49aae11401732f",
+        "url:doi.org/10.2307/1911196"
+      ]
+    },
+    {
+      "id": "20261218-llm-c44646",
+      "date": "2026-12-18",
+      "topic": "llm",
+      "title": "PAC-Learning for Strategic Classification",
+      "source_url": "https://proceedings.mlr.press/v139/sundaram21a.html",
+      "keys": [
+        "arxiv:2012.03310",
+        "doi:10.48550/arxiv.2012.03310",
+        "oa:W3111125151",
+        "t:0d8e4ef8324660db",
+        "url:proceedings.mlr.press/v139/sundaram21a.html"
+      ]
+    },
+    {
+      "id": "20261218-llm-d94c9f",
+      "date": "2026-12-18",
+      "topic": "llm",
+      "title": "Progress on provable inference for large language models",
+      "source_url": "https://www.anthropic.com/research/provable-inference",
+      "keys": [
+        "t:fa300c1bc3f89792",
+        "url:anthropic.com/research/provable-inference"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-17T15:51:51Z"
+  "updated_at": "2026-12-18T13:54:07Z"
 }
