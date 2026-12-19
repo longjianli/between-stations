@@ -1427,8 +1427,86 @@
         "t:fa300c1bc3f89792",
         "url:anthropic.com/research/provable-inference"
       ]
+    },
+    {
+      "id": "20261219-stat-672d49",
+      "date": "2026-12-19",
+      "topic": "stat",
+      "title": "Polls Without People",
+      "source_url": "https://www.argmin.net/p/polls-without-people",
+      "keys": [
+        "t:2f746f3fbca2090b",
+        "url:argmin.net/p/polls-without-people"
+      ]
+    },
+    {
+      "id": "20261219-stat-b85f02",
+      "date": "2026-12-19",
+      "topic": "stat",
+      "title": "Vast Portfolio Selection With Gross-Exposure Constraints",
+      "source_url": "https://doi.org/10.1080/01621459.2012.682825",
+      "keys": [
+        "arxiv:0812.2604",
+        "doi:10.1080/01621459.2012.682825",
+        "doi:10.48550/arxiv.0812.2604",
+        "oa:W2134056163",
+        "t:88f99dfd2fecb73e",
+        "url:doi.org/10.1080/01621459.2012.682825"
+      ]
+    },
+    {
+      "id": "20261219-econ-da171e",
+      "date": "2026-12-19",
+      "topic": "econ",
+      "title": "The Organization of Reserve Capacity",
+      "source_url": "https://arxiv.org/abs/2612.24960",
+      "keys": [
+        "arxiv:2612.24960",
+        "doi:10.48550/arxiv.2612.24960",
+        "oa:W7252579418",
+        "t:fbf89f4dfccd40f1",
+        "url:arxiv.org/abs/2612.24960"
+      ]
+    },
+    {
+      "id": "20261219-econ-bd220d",
+      "date": "2026-12-19",
+      "topic": "econ",
+      "title": "The Productivity Advantages of Large Cities: Distinguishing Agglomeration From Firm Selection",
+      "source_url": "https://doi.org/10.3982/ecta8442",
+      "keys": [
+        "doi:10.3982/ecta8442",
+        "oa:W2145038697",
+        "t:463fd5402c3c5600",
+        "url:doi.org/10.3982/ecta8442"
+      ]
+    },
+    {
+      "id": "20261219-llm-a18bac",
+      "date": "2026-12-19",
+      "topic": "llm",
+      "title": "Control evals are pretty cursed",
+      "source_url": "https://www.alignmentforum.org/posts/CGBJmXgwWpiDqNvGB/control-evals-are-pretty-cursed",
+      "keys": [
+        "t:6a1bd868135007a8",
+        "url:alignmentforum.org/posts/CGBJmXgwWpiDqNvGB/control-evals-are-pretty-cursed"
+      ]
+    },
+    {
+      "id": "20261219-llm-5f9d0a",
+      "date": "2026-12-19",
+      "topic": "llm",
+      "title": "Asymmetric Perturbation in Solving Bilinear Saddle-Point Optimization",
+      "source_url": "https://proceedings.mlr.press/v306/abe26a.html",
+      "keys": [
+        "arxiv:2506.05747",
+        "doi:10.48550/arxiv.2506.05747",
+        "oa:W4417097325",
+        "t:6961808c10e0cf57",
+        "url:proceedings.mlr.press/v306/abe26a.html"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-18T13:54:07Z"
+  "updated_at": "2026-12-19T14:06:07Z"
 }
