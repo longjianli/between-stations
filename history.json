@@ -1505,8 +1505,86 @@
         "t:6961808c10e0cf57",
         "url:proceedings.mlr.press/v306/abe26a.html"
       ]
+    },
+    {
+      "id": "20261220-stat-e6f69f",
+      "date": "2026-12-20",
+      "topic": "stat",
+      "title": "Optimal weighted nearest neighbour classifiers",
+      "source_url": "https://doi.org/10.1214/12-aos1049",
+      "keys": [
+        "arxiv:1101.5783",
+        "doi:10.1214/12-aos1049",
+        "doi:10.48550/arxiv.1101.5783",
+        "oa:W1965524806",
+        "t:6e17223402ea0c1f",
+        "url:doi.org/10.1214/12-aos1049"
+      ]
+    },
+    {
+      "id": "20261220-stat-d48f58",
+      "date": "2026-12-20",
+      "topic": "stat",
+      "title": "Trust in Numbers and Giant Quarterbacks",
+      "source_url": "https://www.argmin.net/p/trust-in-numbers-and-giant-quarterbacks",
+      "keys": [
+        "t:cadc5293d58cf7e5",
+        "url:argmin.net/p/trust-in-numbers-and-giant-quarterbacks"
+      ]
+    },
+    {
+      "id": "20261220-econ-c2ef50",
+      "date": "2026-12-20",
+      "topic": "econ",
+      "title": "A Model of Focusing in Economic Choice",
+      "source_url": "https://doi.org/10.1093/qje/qjs049",
+      "keys": [
+        "doi:10.1093/qje/qjs049",
+        "oa:W2167321295",
+        "t:e42609a0e104f435",
+        "url:doi.org/10.1093/qje/qjs049"
+      ]
+    },
+    {
+      "id": "20261220-econ-4ee3c6",
+      "date": "2026-12-20",
+      "topic": "econ",
+      "title": "Screening AI-equipped applicants",
+      "source_url": "https://arxiv.org/abs/2610.34508",
+      "keys": [
+        "arxiv:2610.34508",
+        "doi:10.48550/arxiv.2610.34508",
+        "oa:W7223950396",
+        "t:11f00e0568896e16",
+        "url:arxiv.org/abs/2610.34508"
+      ]
+    },
+    {
+      "id": "20261220-llm-4944d5",
+      "date": "2026-12-20",
+      "topic": "llm",
+      "title": "Rethinking Data Shapley for Data Selection Tasks: Misleads and Merits",
+      "source_url": "https://proceedings.mlr.press/v235/wang24cg.html",
+      "keys": [
+        "arxiv:2405.03875",
+        "doi:10.48550/arxiv.2405.03875",
+        "oa:W4396813828",
+        "t:0ac5cc485cc571f3",
+        "url:proceedings.mlr.press/v235/wang24cg.html"
+      ]
+    },
+    {
+      "id": "20261220-llm-6c7cbc",
+      "date": "2026-12-20",
+      "topic": "llm",
+      "title": "How many neurons does a model use to store someone’s birthday?",
+      "source_url": "https://transformer-circuits.pub/2026/birthyears/index.html",
+      "keys": [
+        "t:a1bfa74f9ba2621f",
+        "url:transformer-circuits.pub/2026/birthyears"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-19T14:06:07Z"
+  "updated_at": "2026-12-20T11:39:03Z"
 }
