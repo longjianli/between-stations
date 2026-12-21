@@ -1583,8 +1583,85 @@
         "t:a1bfa74f9ba2621f",
         "url:transformer-circuits.pub/2026/birthyears"
       ]
+    },
+    {
+      "id": "20261221-stat-440ae2",
+      "date": "2026-12-21",
+      "topic": "stat",
+      "title": "Bounds on Treatment Effects From Studies With Imperfect Compliance",
+      "source_url": "https://doi.org/10.1080/01621459.1997.10474074",
+      "keys": [
+        "doi:10.1080/01621459.1997.10474074",
+        "oa:W2114245126",
+        "t:e041d0c6a4246bad",
+        "url:doi.org/10.1080/01621459.1997.10474074"
+      ]
+    },
+    {
+      "id": "20261221-stat-de2981",
+      "date": "2026-12-21",
+      "topic": "stat",
+      "title": "A new method for multinomial inference using Dempster–Shafer theory",
+      "source_url": "https://doi.org/10.1093/jrsssb/qkag151",
+      "keys": [
+        "arxiv:2410.05512",
+        "doi:10.1093/jrsssb/qkag151",
+        "doi:10.48550/arxiv.2410.05512",
+        "oa:W74127606",
+        "t:101559b327997026",
+        "url:doi.org/10.1093/jrsssb/qkag151"
+      ]
+    },
+    {
+      "id": "20261221-econ-a6bde1",
+      "date": "2026-12-21",
+      "topic": "econ",
+      "title": "Consumer Profiling via Information Design",
+      "source_url": "https://arxiv.org/abs/2612.25569",
+      "keys": [
+        "arxiv:2612.25569",
+        "doi:10.48550/arxiv.2612.25569",
+        "oa:W4389993234",
+        "t:b2a6d035448f626a",
+        "url:arxiv.org/abs/2612.25569"
+      ]
+    },
+    {
+      "id": "20261221-econ-48cbcd",
+      "date": "2026-12-21",
+      "topic": "econ",
+      "title": "Optimal Learning by Experimentation",
+      "source_url": "https://doi.org/10.2307/2297825",
+      "keys": [
+        "doi:10.2307/2297825",
+        "oa:W1538492251",
+        "t:ec54f19c51337dda",
+        "url:doi.org/10.2307/2297825"
+      ]
+    },
+    {
+      "id": "20261221-llm-2bd6b4",
+      "date": "2026-12-21",
+      "topic": "llm",
+      "title": "Position: The Platonic Representation Hypothesis",
+      "source_url": "https://proceedings.mlr.press/v235/huh24a.html",
+      "keys": [
+        "t:4f3f956e5df0bd52",
+        "url:proceedings.mlr.press/v235/huh24a.html"
+      ]
+    },
+    {
+      "id": "20261221-llm-b5f794",
+      "date": "2026-12-21",
+      "topic": "llm",
+      "title": "Evidence of distillation in AI models' outputs",
+      "source_url": "https://epoch.ai/publications/evidence-of-distillation",
+      "keys": [
+        "t:af77d2bed9dcf1d7",
+        "url:epoch.ai/publications/evidence-of-distillation"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-20T11:39:03Z"
+  "updated_at": "2026-12-21T16:53:11Z"
 }
