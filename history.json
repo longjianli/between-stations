@@ -1742,8 +1742,85 @@
         "t:fea0317d771b0f89",
         "url:proceedings.mlr.press/v267/zhang25ax.html"
       ]
+    },
+    {
+      "id": "20261223-stat-6de214",
+      "date": "2026-12-23",
+      "topic": "stat",
+      "title": "The Unholy Methods of Soothsayers",
+      "source_url": "https://www.argmin.net/p/the-unholy-methods-of-soothsayers",
+      "keys": [
+        "t:01b05c6a408a6c73",
+        "url:argmin.net/p/the-unholy-methods-of-soothsayers"
+      ]
+    },
+    {
+      "id": "20261223-stat-7fb4ed",
+      "date": "2026-12-23",
+      "topic": "stat",
+      "title": "High-dimensional variable selection",
+      "source_url": "https://doi.org/10.1214/08-aos646",
+      "keys": [
+        "arxiv:0704.1139",
+        "doi:10.1214/08-aos646",
+        "doi:10.48550/arxiv.0704.1139",
+        "oa:W1995119847",
+        "t:b6b8098301f32b55",
+        "url:doi.org/10.1214/08-aos646"
+      ]
+    },
+    {
+      "id": "20261223-econ-bc7ec0",
+      "date": "2026-12-23",
+      "topic": "econ",
+      "title": "Attention Discrimination: Theory and Field Experiments with Monitoring Information Acquisition",
+      "source_url": "https://doi.org/10.1257/aer.20140571",
+      "keys": [
+        "doi:10.1257/aer.20140571",
+        "oa:W2465290420",
+        "t:399ac218502f614b",
+        "url:doi.org/10.1257/aer.20140571"
+      ]
+    },
+    {
+      "id": "20261223-econ-43a9b5",
+      "date": "2026-12-23",
+      "topic": "econ",
+      "title": "Wealth, Health, and Child Development: Evidence from Administrative Data on Swedish Lottery Players",
+      "source_url": "https://doi.org/10.1093/qje/qjw001",
+      "keys": [
+        "doi:10.1093/qje/qjw001",
+        "oa:W2209422675",
+        "t:8ead7b47a2c733b4",
+        "url:doi.org/10.1093/qje/qjw001"
+      ]
+    },
+    {
+      "id": "20261223-llm-3c4401",
+      "date": "2026-12-23",
+      "topic": "llm",
+      "title": "DR3: Value-Based Deep Reinforcement Learning Requires Explicit Regularization",
+      "source_url": "https://arxiv.org/abs/2112.04716",
+      "keys": [
+        "arxiv:2112.04716",
+        "doi:10.48550/arxiv.2112.04716",
+        "oa:W4200634036",
+        "t:58a829513da97110",
+        "url:arxiv.org/abs/2112.04716"
+      ]
+    },
+    {
+      "id": "20261223-llm-87738f",
+      "date": "2026-12-23",
+      "topic": "llm",
+      "title": "Independent Assessment of Plausible Worst-Case Misalignment in Anthropic Models [METR; Oct-early Nov]",
+      "source_url": "https://www.alignmentforum.org/posts/FGdMJgonhrwewLJne/independent-assessment-of-plausible-worst-case-misalignment",
+      "keys": [
+        "t:a989d7afd2593ded",
+        "url:alignmentforum.org/posts/FGdMJgonhrwewLJne/independent-assessment-of-plausible-worst-case-misalignment"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-22T12:43:30Z"
+  "updated_at": "2026-12-23T14:59:59Z"
 }
