@@ -1819,8 +1819,85 @@
         "t:a989d7afd2593ded",
         "url:alignmentforum.org/posts/FGdMJgonhrwewLJne/independent-assessment-of-plausible-worst-case-misalignment"
       ]
+    },
+    {
+      "id": "20261224-stat-15c5a3",
+      "date": "2026-12-24",
+      "topic": "stat",
+      "title": "Beyond the Forecast",
+      "source_url": "https://www.argmin.net/p/beyond-the-forecast",
+      "keys": [
+        "t:6a8acb69b4b47ed5",
+        "url:argmin.net/p/beyond-the-forecast"
+      ]
+    },
+    {
+      "id": "20261224-stat-54286e",
+      "date": "2026-12-24",
+      "topic": "stat",
+      "title": "Structured Sparsity through Convex Optimization",
+      "source_url": "https://doi.org/10.1214/12-sts394",
+      "keys": [
+        "arxiv:1109.2397",
+        "doi:10.1214/12-sts394",
+        "doi:10.48550/arxiv.1109.2397",
+        "oa:W2138265962",
+        "t:848051b4334c85ed",
+        "url:doi.org/10.1214/12-sts394"
+      ]
+    },
+    {
+      "id": "20261224-econ-26c44a",
+      "date": "2026-12-24",
+      "topic": "econ",
+      "title": "Strategic Information Transmission",
+      "source_url": "https://doi.org/10.2307/1913390",
+      "keys": [
+        "doi:10.2307/1913390",
+        "oa:W2160003140",
+        "t:e6463b3317f98018",
+        "url:doi.org/10.2307/1913390"
+      ]
+    },
+    {
+      "id": "20261224-econ-a60c0b",
+      "date": "2026-12-24",
+      "topic": "econ",
+      "title": "When Does Coordination Require Centralization?",
+      "source_url": "https://doi.org/10.1257/aer.98.1.145",
+      "keys": [
+        "doi:10.1257/aer.98.1.145",
+        "oa:W2298519506",
+        "t:b7f9a777e84722f1",
+        "url:doi.org/10.1257/aer.98.1.145"
+      ]
+    },
+    {
+      "id": "20261224-llm-b279db",
+      "date": "2026-12-24",
+      "topic": "llm",
+      "title": "Everything Everywhere All at Once: LLMs can In-Context Learn Multiple Tasks in Superposition",
+      "source_url": "https://proceedings.mlr.press/v267/xiong25a.html",
+      "keys": [
+        "arxiv:2410.05603",
+        "doi:10.48550/arxiv.2410.05603",
+        "oa:W4403346599",
+        "t:f23b11c577c98f7a",
+        "url:proceedings.mlr.press/v267/xiong25a.html"
+      ]
+    },
+    {
+      "id": "20261224-llm-8ba8f5",
+      "date": "2026-12-24",
+      "topic": "llm",
+      "title": "My personal takes on METR’s alignment assessment of Anthropic models",
+      "source_url": "https://www.alignmentforum.org/posts/bn2tAgg5SH6ghbygM/my-personal-takes-on-metr-s-alignment-assessment-of",
+      "keys": [
+        "t:be76f679da46082b",
+        "url:alignmentforum.org/posts/bn2tAgg5SH6ghbygM/my-personal-takes-on-metr-s-alignment-assessment-of"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-23T14:59:59Z"
+  "updated_at": "2026-12-24T16:27:19Z"
 }
