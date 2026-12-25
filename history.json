@@ -1896,8 +1896,85 @@
         "t:be76f679da46082b",
         "url:alignmentforum.org/posts/bn2tAgg5SH6ghbygM/my-personal-takes-on-metr-s-alignment-assessment-of"
       ]
+    },
+    {
+      "id": "20261225-stat-7dc6b1",
+      "date": "2026-12-25",
+      "topic": "stat",
+      "title": "Revisiting scaling laws via the z-transform",
+      "source_url": "https://francisbach.com/z-transform/",
+      "keys": [
+        "t:eb58e8912804cb06",
+        "url:francisbach.com/z-transform"
+      ]
+    },
+    {
+      "id": "20261225-stat-0ebf22",
+      "date": "2026-12-25",
+      "topic": "stat",
+      "title": "The Chernoff lower bound for symmetric quantum hypothesis testing",
+      "source_url": "https://doi.org/10.1214/08-aos593",
+      "keys": [
+        "arxiv:quant-ph/0607216",
+        "doi:10.1214/08-aos593",
+        "doi:10.48550/arxiv.quant-ph/0607216",
+        "oa:W2005097526",
+        "t:db04c5076156075e",
+        "url:doi.org/10.1214/08-aos593"
+      ]
+    },
+    {
+      "id": "20261225-econ-dd3af0",
+      "date": "2026-12-25",
+      "topic": "econ",
+      "title": "Becoming Legible to the State: The Necessary but Not Sufficient Role of Identification in Taxation",
+      "source_url": "https://doi.org/10.1257/aer.20230586",
+      "keys": [
+        "doi:10.1257/aer.20230586",
+        "oa:W7112168991",
+        "t:712fea1ebdb108a8",
+        "url:doi.org/10.1257/aer.20230586"
+      ]
+    },
+    {
+      "id": "20261225-econ-f06ca8",
+      "date": "2026-12-25",
+      "topic": "econ",
+      "title": "Income and Outcomes: A Structural Model of Intrahousehold Allocation",
+      "source_url": "https://doi.org/10.1086/261964",
+      "keys": [
+        "doi:10.1086/261964",
+        "oa:W2169410024",
+        "t:8287e51725d1950e",
+        "url:doi.org/10.1086/261964"
+      ]
+    },
+    {
+      "id": "20261225-llm-4a761a",
+      "date": "2026-12-25",
+      "topic": "llm",
+      "title": "Calibrate Before Use: Improving Few-shot Performance of Language Models",
+      "source_url": "https://proceedings.mlr.press/v139/zhao21c.html",
+      "keys": [
+        "arxiv:2102.09690",
+        "doi:10.48550/arxiv.2102.09690",
+        "oa:W3132736064",
+        "t:2884ec6fa1f6bb62",
+        "url:proceedings.mlr.press/v139/zhao21c.html"
+      ]
+    },
+    {
+      "id": "20261225-llm-f3e711",
+      "date": "2026-12-25",
+      "topic": "llm",
+      "title": "Bringing real-time security oversight to AI agents",
+      "source_url": "https://deepmind.google/blog/bringing-real-time-security-oversight-to-ai-agents/",
+      "keys": [
+        "t:183d9b479383bf74",
+        "url:deepmind.google/blog/bringing-real-time-security-oversight-to-ai-agents"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-24T16:27:19Z"
+  "updated_at": "2026-12-25T16:42:47Z"
 }
