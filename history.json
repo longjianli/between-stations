@@ -1973,8 +1973,90 @@
         "t:183d9b479383bf74",
         "url:deepmind.google/blog/bringing-real-time-security-oversight-to-ai-agents"
       ]
+    },
+    {
+      "id": "20261226-stat-4ef579",
+      "date": "2026-12-26",
+      "topic": "stat",
+      "title": "Local effects of continuous instruments without positivity",
+      "source_url": "https://doi.org/10.1093/jrsssb/qkag156",
+      "keys": [
+        "arxiv:2409.07350",
+        "doi:10.1093/jrsssb/qkag156",
+        "doi:10.48550/arxiv.2409.07350",
+        "oa:W4403621986",
+        "t:47ea38d38aa5378c",
+        "url:doi.org/10.1093/jrsssb/qkag156"
+      ]
+    },
+    {
+      "id": "20261226-stat-b7f1a8",
+      "date": "2026-12-26",
+      "topic": "stat",
+      "title": "On asymptotically optimal confidence regions and tests for high-dimensional models",
+      "source_url": "https://doi.org/10.1214/14-aos1221",
+      "keys": [
+        "arxiv:1303.0518",
+        "doi:10.1214/14-aos1221",
+        "doi:10.48550/arxiv.1303.0518",
+        "oa:W2078411132",
+        "t:298a52fa06e8d6ff",
+        "url:doi.org/10.1214/14-aos1221"
+      ]
+    },
+    {
+      "id": "20261226-econ-8669be",
+      "date": "2026-12-26",
+      "topic": "econ",
+      "title": "Coasian Delegation",
+      "source_url": "https://arxiv.org/abs/2612.37876",
+      "keys": [
+        "arxiv:2612.37876",
+        "doi:10.48550/arxiv.2612.37876",
+        "oa:W7254218658",
+        "t:37deb6183421a2e3",
+        "url:arxiv.org/abs/2612.37876"
+      ]
+    },
+    {
+      "id": "20261226-econ-fc2332",
+      "date": "2026-12-26",
+      "topic": "econ",
+      "title": "Sample Selection Bias as a Specification Error",
+      "source_url": "https://doi.org/10.2307/1912352",
+      "keys": [
+        "doi:10.2307/1912352",
+        "oa:W2139122730",
+        "t:51dc814a59bbfe6f",
+        "url:doi.org/10.2307/1912352"
+      ]
+    },
+    {
+      "id": "20261226-llm-1f1537",
+      "date": "2026-12-26",
+      "topic": "llm",
+      "title": "Faster Matchings via Learned Duals",
+      "source_url": "https://proceedings.neurips.cc/paper_files/paper/2021/hash/5616060fb8ae85d93f334e7267307664-Abstract.html",
+      "keys": [
+        "arxiv:2107.09770",
+        "doi:10.48550/arxiv.2107.09770",
+        "oa:W3212661107",
+        "t:9f4bace4efc278fc",
+        "url:proceedings.neurips.cc/paper_files/paper/2021/hash/5616060fb8ae85d93f334e7267307664-Abstract.html"
+      ]
+    },
+    {
+      "id": "20261226-llm-515218",
+      "date": "2026-12-26",
+      "topic": "llm",
+      "title": "Tools for building a golden library for all of mathematics",
+      "source_url": "https://www.anthropic.com/research/tools-for-a-golden-library",
+      "keys": [
+        "t:0cfc715c67e2ebd9",
+        "url:anthropic.com/research/tools-for-a-golden-library"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-25T16:42:47Z"
+  "updated_at": "2026-12-26T18:20:30Z"
 }
