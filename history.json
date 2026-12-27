@@ -2055,8 +2055,88 @@
         "t:0cfc715c67e2ebd9",
         "url:anthropic.com/research/tools-for-a-golden-library"
       ]
+    },
+    {
+      "id": "20261227-stat-dad7c6",
+      "date": "2026-12-27",
+      "topic": "stat",
+      "title": "Generalized Likelihood Ratio Statistics and Wilks Phenomenon",
+      "source_url": "https://doi.org/10.1214/aos/996986505",
+      "keys": [
+        "doi:10.1214/aos/996986505",
+        "oa:W2160455158",
+        "t:14b318fd5d5beef1",
+        "url:doi.org/10.1214/aos/996986505"
+      ]
+    },
+    {
+      "id": "20261227-stat-e9962b",
+      "date": "2026-12-27",
+      "topic": "stat",
+      "title": "A semi-supervised framework for diverse multiple hypothesis testing scenarios",
+      "source_url": "https://doi.org/10.1093/jrsssb/qkag154",
+      "keys": [
+        "arxiv:2411.15771",
+        "doi:10.1093/jrsssb/qkag154",
+        "doi:10.48550/arxiv.2411.15771",
+        "oa:W4404986749",
+        "t:e5d0c055c85ad2e9",
+        "url:doi.org/10.1093/jrsssb/qkag154"
+      ]
+    },
+    {
+      "id": "20261227-econ-9cddc8",
+      "date": "2026-12-27",
+      "topic": "econ",
+      "title": "Adversarial Hiring",
+      "source_url": "https://arxiv.org/abs/2612.38607",
+      "keys": [
+        "arxiv:2612.38607",
+        "doi:10.48550/arxiv.2612.38607",
+        "oa:W7254218575",
+        "t:275b0d48b1291ef8",
+        "url:arxiv.org/abs/2612.38607"
+      ]
+    },
+    {
+      "id": "20261227-econ-3ad5bb",
+      "date": "2026-12-27",
+      "topic": "econ",
+      "title": "Rational Expectations Equilibrium: Generic Existence and the Information Revealed by Prices",
+      "source_url": "https://doi.org/10.2307/1910413",
+      "keys": [
+        "doi:10.2307/1910413",
+        "oa:W2131368387",
+        "t:2ba6a62ae031db96",
+        "url:doi.org/10.2307/1910413"
+      ]
+    },
+    {
+      "id": "20261227-llm-ae3fe9",
+      "date": "2026-12-27",
+      "topic": "llm",
+      "title": "How US adults used AI for the 2026 midterms",
+      "source_url": "https://epoch.ai/publications/how-us-adults-used-ai-2026-midterms",
+      "keys": [
+        "t:6b942b969efc067c",
+        "url:epoch.ai/publications/how-us-adults-used-ai-2026-midterms"
+      ]
+    },
+    {
+      "id": "20261227-llm-eceb8b",
+      "date": "2026-12-27",
+      "topic": "llm",
+      "title": "Can Neural Networks Achieve Optimal Computational-statistical Tradeoff? An Analysis on Single-Index Model",
+      "source_url": "https://proceedings.iclr.cc/paper_files/paper/2025/hash/b1449228e8841aa6844e516e043d107c-Abstract-Conference.html",
+      "keys": [
+        "arxiv:2606.15219",
+        "doi:10.48550/arxiv.2606.15219",
+        "oa:W7164914693",
+        "t:fa26f83c9501b3d9",
+        "url:proceedings.iclr.cc/paper_files/paper/2025/hash/b1449228e8841aa6844e516e043d107c-Abstract-Conference.html"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-26T18:20:30Z"
+  "updated_at": "2026-12-27T14:49:45Z"
 }
