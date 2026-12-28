@@ -2135,8 +2135,84 @@
         "t:fa26f83c9501b3d9",
         "url:proceedings.iclr.cc/paper_files/paper/2025/hash/b1449228e8841aa6844e516e043d107c-Abstract-Conference.html"
       ]
+    },
+    {
+      "id": "20261228-stat-faa299",
+      "date": "2026-12-28",
+      "topic": "stat",
+      "title": "Randomized Controlled Field Trials of Predictive Policing",
+      "source_url": "https://doi.org/10.1080/01621459.2015.1077710",
+      "keys": [
+        "doi:10.1080/01621459.2015.1077710",
+        "oa:W2232870322",
+        "t:e5b324e133941b52",
+        "url:doi.org/10.1080/01621459.2015.1077710"
+      ]
+    },
+    {
+      "id": "20261228-stat-8bc491",
+      "date": "2026-12-28",
+      "topic": "stat",
+      "title": "Revisiting the classics: Jensen’s inequality",
+      "source_url": "https://francisbach.com/jensen-inequality/",
+      "keys": [
+        "t:0d780e3fdf2fd3b9",
+        "url:francisbach.com/jensen-inequality"
+      ]
+    },
+    {
+      "id": "20261228-econ-eff016",
+      "date": "2026-12-28",
+      "topic": "econ",
+      "title": "Smooth Ambiguity, Probabilistic Sophistication, and the Bootstrap",
+      "source_url": "https://arxiv.org/abs/2612.40102",
+      "keys": [
+        "arxiv:2612.40102",
+        "doi:10.48550/arxiv.2612.40102",
+        "oa:W7254366539",
+        "t:dd7869f7178938d5",
+        "url:arxiv.org/abs/2612.40102"
+      ]
+    },
+    {
+      "id": "20261228-econ-3175b4",
+      "date": "2026-12-28",
+      "topic": "econ",
+      "title": "Is Tiger Woods Loss Averse? Persistent Bias in the Face of Experience, Competition, and High Stakes",
+      "source_url": "https://doi.org/10.1257/aer.101.1.129",
+      "keys": [
+        "doi:10.1257/aer.101.1.129",
+        "oa:W2003596378",
+        "t:7636f341ff9c9683",
+        "url:doi.org/10.1257/aer.101.1.129"
+      ]
+    },
+    {
+      "id": "20261228-llm-6894ae",
+      "date": "2026-12-28",
+      "topic": "llm",
+      "title": "Rethinking Reward Model Evaluation: Are We Barking up the Wrong Tree?",
+      "source_url": "https://proceedings.iclr.cc/paper_files/paper/2025/hash/93f250215e4889119807b6fac3a57aec-Abstract-Conference.html",
+      "keys": [
+        "arxiv:2410.05584",
+        "doi:10.48550/arxiv.2410.05584",
+        "oa:W4403346561",
+        "t:109f6f71c021c7e9",
+        "url:proceedings.iclr.cc/paper_files/paper/2025/hash/93f250215e4889119807b6fac3a57aec-Abstract-Conference.html"
+      ]
+    },
+    {
+      "id": "20261228-llm-7ae5d5",
+      "date": "2026-12-28",
+      "topic": "llm",
+      "title": "Dedicated cryptanalysis safeguards for Gemini",
+      "source_url": "https://deepmind.google/blog/dedicated-cryptanalysis-safeguards-for-gemini/",
+      "keys": [
+        "t:f4d3eb0b991484f9",
+        "url:deepmind.google/blog/dedicated-cryptanalysis-safeguards-for-gemini"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-27T14:49:45Z"
+  "updated_at": "2026-12-28T13:03:09Z"
 }
