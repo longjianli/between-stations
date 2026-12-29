@@ -2211,8 +2211,88 @@
         "t:f4d3eb0b991484f9",
         "url:deepmind.google/blog/dedicated-cryptanalysis-safeguards-for-gemini"
       ]
+    },
+    {
+      "id": "20261229-stat-6bf067",
+      "date": "2026-12-29",
+      "topic": "stat",
+      "title": "Higher criticism for detecting sparse heterogeneous mixtures",
+      "source_url": "https://doi.org/10.1214/009053604000000265",
+      "keys": [
+        "arxiv:math/0410072",
+        "doi:10.1214/009053604000000265",
+        "doi:10.48550/arxiv.math/0410072",
+        "oa:W1981106668",
+        "t:2a398fb631376e31",
+        "url:doi.org/10.1214/009053604000000265"
+      ]
+    },
+    {
+      "id": "20261229-stat-562d69",
+      "date": "2026-12-29",
+      "topic": "stat",
+      "title": "Are People Bayesian? Uncovering Behavioral Strategies",
+      "source_url": "https://doi.org/10.1080/01621459.1995.10476620",
+      "keys": [
+        "doi:10.1080/01621459.1995.10476620",
+        "oa:W1998054917",
+        "t:f72863a15a1e2e1d",
+        "url:doi.org/10.1080/01621459.1995.10476620"
+      ]
+    },
+    {
+      "id": "20261229-econ-82f10a",
+      "date": "2026-12-29",
+      "topic": "econ",
+      "title": "Complex Menus in Discriminatory Pricing",
+      "source_url": "https://arxiv.org/abs/2611.07128",
+      "keys": [
+        "arxiv:2611.07128",
+        "doi:10.48550/arxiv.2611.07128",
+        "oa:W7225380865",
+        "t:1d050a49c596e74d",
+        "url:arxiv.org/abs/2611.07128"
+      ]
+    },
+    {
+      "id": "20261229-econ-603796",
+      "date": "2026-12-29",
+      "topic": "econ",
+      "title": "Rationalizable Strategic Behavior and the Problem of Perfection",
+      "source_url": "https://doi.org/10.2307/1911197",
+      "keys": [
+        "doi:10.2307/1911197",
+        "oa:W2143284884",
+        "t:233e42f72c761269",
+        "url:doi.org/10.2307/1911197"
+      ]
+    },
+    {
+      "id": "20261229-llm-d8dbef",
+      "date": "2026-12-29",
+      "topic": "llm",
+      "title": "An Information-Theoretic Analysis of Thompson Sampling",
+      "source_url": "https://jmlr.org/papers/v17/14-087.html",
+      "keys": [
+        "arxiv:1403.5341",
+        "doi:10.48550/arxiv.1403.5341",
+        "oa:W1571154989",
+        "t:68cbce256d9208f3",
+        "url:jmlr.org/papers/v17/14-087.html"
+      ]
+    },
+    {
+      "id": "20261229-llm-ceef21",
+      "date": "2026-12-29",
+      "topic": "llm",
+      "title": "Will Nvidia’s Rubin accelerate the AI compute buildout?",
+      "source_url": "https://epoch.ai/latest/nvidia-rubin-ai-compute-buildout",
+      "keys": [
+        "t:18fe1c3010ccc880",
+        "url:epoch.ai/latest/nvidia-rubin-ai-compute-buildout"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-28T13:03:09Z"
+  "updated_at": "2026-12-29T14:31:54Z"
 }
