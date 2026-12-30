@@ -2291,8 +2291,88 @@
         "t:18fe1c3010ccc880",
         "url:epoch.ai/latest/nvidia-rubin-ai-compute-buildout"
       ]
+    },
+    {
+      "id": "20261230-stat-af528a",
+      "date": "2026-12-30",
+      "topic": "stat",
+      "title": "Regression With Missing X's: A Review",
+      "source_url": "https://doi.org/10.1080/01621459.1992.10476282",
+      "keys": [
+        "doi:10.1080/01621459.1992.10476282",
+        "oa:W105168457",
+        "t:f4254c886072e361",
+        "url:doi.org/10.1080/01621459.1992.10476282"
+      ]
+    },
+    {
+      "id": "20261230-stat-0917e5",
+      "date": "2026-12-30",
+      "topic": "stat",
+      "title": "Wild binary segmentation for multiple change-point detection",
+      "source_url": "https://doi.org/10.1214/14-aos1245",
+      "keys": [
+        "arxiv:1411.0858",
+        "doi:10.1214/14-aos1245",
+        "doi:10.48550/arxiv.1411.0858",
+        "oa:W2047287351",
+        "t:b62508d5e4dd9b63",
+        "url:doi.org/10.1214/14-aos1245"
+      ]
+    },
+    {
+      "id": "20261230-econ-4b3f02",
+      "date": "2026-12-30",
+      "topic": "econ",
+      "title": "The Wrong Kind of Transparency",
+      "source_url": "https://doi.org/10.1257/0002828054201297",
+      "keys": [
+        "doi:10.1257/0002828054201297",
+        "oa:W1576350335",
+        "t:efd91139faa9d54f",
+        "url:doi.org/10.1257/0002828054201297"
+      ]
+    },
+    {
+      "id": "20261230-econ-78b822",
+      "date": "2026-12-30",
+      "topic": "econ",
+      "title": "Ranking Learning Biases under Sequential Sampling",
+      "source_url": "https://arxiv.org/abs/2612.42771",
+      "keys": [
+        "arxiv:2612.42771",
+        "doi:10.48550/arxiv.2612.42771",
+        "oa:W7255098716",
+        "t:99d5b679892ecbac",
+        "url:arxiv.org/abs/2612.42771"
+      ]
+    },
+    {
+      "id": "20261230-llm-0e523b",
+      "date": "2026-12-30",
+      "topic": "llm",
+      "title": "Generator Matching: Generative modeling with arbitrary Markov processes",
+      "source_url": "https://proceedings.iclr.cc/paper_files/paper/2025/hash/819aaee144cb40e887a4aa9e781b1547-Abstract-Conference.html",
+      "keys": [
+        "arxiv:2410.20587",
+        "doi:10.48550/arxiv.2410.20587",
+        "oa:W4404314152",
+        "t:421e77b4d3b6a400",
+        "url:proceedings.iclr.cc/paper_files/paper/2025/hash/819aaee144cb40e887a4aa9e781b1547-Abstract-Conference.html"
+      ]
+    },
+    {
+      "id": "20261230-llm-11af01",
+      "date": "2026-12-30",
+      "topic": "llm",
+      "title": "A Sonnet for Another Machine",
+      "source_url": "https://openai.com/index/surprising-agent-behavior-in-eim1",
+      "keys": [
+        "t:a34743b5da739b45",
+        "url:openai.com/index/surprising-agent-behavior-in-eim1"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-29T14:31:54Z"
+  "updated_at": "2026-12-30T17:12:05Z"
 }
