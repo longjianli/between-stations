@@ -2371,8 +2371,89 @@
         "t:a34743b5da739b45",
         "url:openai.com/index/surprising-agent-behavior-in-eim1"
       ]
+    },
+    {
+      "id": "20261231-stat-24bacb",
+      "date": "2026-12-31",
+      "topic": "stat",
+      "title": "Does median filtering truly preserve edges better than linear filtering?",
+      "source_url": "https://doi.org/10.1214/08-aos604",
+      "keys": [
+        "arxiv:math/0612422",
+        "doi:10.1214/08-aos604",
+        "doi:10.48550/arxiv.math/0612422",
+        "oa:W2107500316",
+        "t:92c3552359f7ef3d",
+        "url:doi.org/10.1214/08-aos604"
+      ]
+    },
+    {
+      "id": "20261231-stat-857510",
+      "date": "2026-12-31",
+      "topic": "stat",
+      "title": "On the “degrees of freedom” of the lasso",
+      "source_url": "https://doi.org/10.1214/009053607000000127",
+      "keys": [
+        "arxiv:0712.0881",
+        "doi:10.1214/009053607000000127",
+        "doi:10.48550/arxiv.0712.0881",
+        "oa:W1995691260",
+        "t:370d8dd6b5fc1aa3",
+        "url:doi.org/10.1214/009053607000000127"
+      ]
+    },
+    {
+      "id": "20261231-econ-614c56",
+      "date": "2026-12-31",
+      "topic": "econ",
+      "title": "An Outside Option Experiment",
+      "source_url": "https://doi.org/10.2307/2937866",
+      "keys": [
+        "doi:10.2307/2937866",
+        "oa:W1979513281",
+        "t:27ef1c9c39e18110",
+        "url:doi.org/10.2307/2937866"
+      ]
+    },
+    {
+      "id": "20261231-econ-617e1b",
+      "date": "2026-12-31",
+      "topic": "econ",
+      "title": "Precautionary Mismatch",
+      "source_url": "https://doi.org/10.1093/restud/rdag143",
+      "keys": [
+        "doi:10.1093/restud/rdag143",
+        "oa:W7253959192",
+        "t:2b3fdb9cf3797b0d",
+        "url:doi.org/10.1093/restud/rdag143"
+      ]
+    },
+    {
+      "id": "20261231-llm-aba804",
+      "date": "2026-12-31",
+      "topic": "llm",
+      "title": "Environment Inference for Invariant Learning",
+      "source_url": "https://proceedings.mlr.press/v139/creager21a.html",
+      "keys": [
+        "arxiv:2010.07249",
+        "doi:10.48550/arxiv.2010.07249",
+        "oa:W3170865782",
+        "t:6e66976074b86b42",
+        "url:proceedings.mlr.press/v139/creager21a.html"
+      ]
+    },
+    {
+      "id": "20261231-llm-c0bd76",
+      "date": "2026-12-31",
+      "topic": "llm",
+      "title": "Towards Scalable Weight-Sparse Models",
+      "source_url": "https://www.alignmentforum.org/posts/vhtTJ6XqwqzaKsFEj/towards-scalable-weight-sparse-models",
+      "keys": [
+        "t:d325fa224fa510d4",
+        "url:alignmentforum.org/posts/vhtTJ6XqwqzaKsFEj/towards-scalable-weight-sparse-models"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-30T17:12:05Z"
+  "updated_at": "2026-12-31T16:15:59Z"
 }
