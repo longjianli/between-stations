@@ -2452,8 +2452,88 @@
         "t:d325fa224fa510d4",
         "url:alignmentforum.org/posts/vhtTJ6XqwqzaKsFEj/towards-scalable-weight-sparse-models"
       ]
+    },
+    {
+      "id": "20270101-stat-29fc42",
+      "date": "2027-01-01",
+      "topic": "stat",
+      "title": "Consumer Buying Intentions and Purchase Probability: An Experiment in Survey Design",
+      "source_url": "https://doi.org/10.1080/01621459.1966.10480897",
+      "keys": [
+        "doi:10.1080/01621459.1966.10480897",
+        "oa:W2085433296",
+        "t:591597adc88de7c7",
+        "url:doi.org/10.1080/01621459.1966.10480897"
+      ]
+    },
+    {
+      "id": "20270101-stat-92c27a",
+      "date": "2027-01-01",
+      "topic": "stat",
+      "title": "Prediction-powered conditional inference",
+      "source_url": "https://doi.org/10.1093/jrsssb/qkag160",
+      "keys": [
+        "arxiv:2603.05575",
+        "doi:10.1093/jrsssb/qkag160",
+        "doi:10.48550/arxiv.2603.05575",
+        "oa:W7134267372",
+        "t:2021fcafe0ccbfa0",
+        "url:doi.org/10.1093/jrsssb/qkag160"
+      ]
+    },
+    {
+      "id": "20270101-econ-ce7bc5",
+      "date": "2027-01-01",
+      "topic": "econ",
+      "title": "Forward induction in bargaining",
+      "source_url": "https://arxiv.org/abs/2612.48183",
+      "keys": [
+        "arxiv:2612.48183",
+        "doi:10.48550/arxiv.2612.48183",
+        "oa:W7255392233",
+        "t:6a33f4979be45178",
+        "url:arxiv.org/abs/2612.48183"
+      ]
+    },
+    {
+      "id": "20270101-econ-1efb54",
+      "date": "2027-01-01",
+      "topic": "econ",
+      "title": "Sources of Advantageous Selection: Evidence from the Medigap Insurance Market",
+      "source_url": "https://doi.org/10.1086/587623",
+      "keys": [
+        "doi:10.1086/587623",
+        "oa:W3022196478",
+        "t:3ffbd2bc01ea0ea3",
+        "url:doi.org/10.1086/587623"
+      ]
+    },
+    {
+      "id": "20270101-llm-6a739b",
+      "date": "2027-01-01",
+      "topic": "llm",
+      "title": "Bad Universal Priors and Notions of Optimality",
+      "source_url": "https://proceedings.mlr.press/v40/Leike15.html",
+      "keys": [
+        "arxiv:1510.04931",
+        "doi:10.48550/arxiv.1510.04931",
+        "oa:W1919575688",
+        "t:db490920b59889e9",
+        "url:proceedings.mlr.press/v40/Leike15.html"
+      ]
+    },
+    {
+      "id": "20270101-llm-fc4ec8",
+      "date": "2027-01-01",
+      "topic": "llm",
+      "title": "Will Claude discover dark matter? No, but it can help (a lot)",
+      "source_url": "https://www.anthropic.com/research/will-claude-discover-dark-matter",
+      "keys": [
+        "t:c8a4697e9a9c5d10",
+        "url:anthropic.com/research/will-claude-discover-dark-matter"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2026-12-31T16:15:59Z"
+  "updated_at": "2027-01-01T12:29:15Z"
 }
