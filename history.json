@@ -2532,8 +2532,86 @@
         "t:c8a4697e9a9c5d10",
         "url:anthropic.com/research/will-claude-discover-dark-matter"
       ]
+    },
+    {
+      "id": "20270102-stat-1cf5a6",
+      "date": "2027-01-02",
+      "topic": "stat",
+      "title": "Testing for jumps in a discretely observed process",
+      "source_url": "https://doi.org/10.1214/07-aos568",
+      "keys": [
+        "arxiv:0903.0226",
+        "doi:10.1214/07-aos568",
+        "doi:10.48550/arxiv.0903.0226",
+        "oa:W2950144632",
+        "t:b8a60001db66074f",
+        "url:doi.org/10.1214/07-aos568"
+      ]
+    },
+    {
+      "id": "20270102-stat-c15037",
+      "date": "2027-01-02",
+      "topic": "stat",
+      "title": "Scaling laws of optimization",
+      "source_url": "https://francisbach.com/scaling-laws-of-optimization/",
+      "keys": [
+        "t:36bb10c783a80286",
+        "url:francisbach.com/scaling-laws-of-optimization"
+      ]
+    },
+    {
+      "id": "20270102-econ-d0ae5a",
+      "date": "2027-01-02",
+      "topic": "econ",
+      "title": "Can Strategic Ideologues Agree on Quality? Incentives in Latent Factor Models",
+      "source_url": "https://arxiv.org/abs/2612.04717",
+      "keys": [
+        "arxiv:2612.04717",
+        "doi:10.48550/arxiv.2612.04717",
+        "oa:W7242542766",
+        "t:4e7d2827fd4497de",
+        "url:arxiv.org/abs/2612.04717"
+      ]
+    },
+    {
+      "id": "20270102-econ-9c64cb",
+      "date": "2027-01-02",
+      "topic": "econ",
+      "title": "Rational Learning Leads to Nash Equilibrium",
+      "source_url": "https://doi.org/10.2307/2951492",
+      "keys": [
+        "doi:10.2307/2951492",
+        "oa:W2097540415",
+        "t:dc048971557c0328",
+        "url:doi.org/10.2307/2951492"
+      ]
+    },
+    {
+      "id": "20270102-llm-848338",
+      "date": "2027-01-02",
+      "topic": "llm",
+      "title": "Optimal Decision-Making Based on Prediction Sets",
+      "source_url": "https://proceedings.mlr.press/v306/wang26ar.html",
+      "keys": [
+        "arxiv:2602.00989",
+        "doi:10.48550/arxiv.2602.00989",
+        "oa:W7127346364",
+        "t:5d27822136cee568",
+        "url:proceedings.mlr.press/v306/wang26ar.html"
+      ]
+    },
+    {
+      "id": "20270102-llm-2bed31",
+      "date": "2027-01-02",
+      "topic": "llm",
+      "title": "OSS Scanner: Early results and updates",
+      "source_url": "https://www.anthropic.com/research/oss-scanner-dec-2026",
+      "keys": [
+        "t:3b896cc428abdd1e",
+        "url:anthropic.com/research/oss-scanner-dec-2026"
+      ]
     }
   ],
   "taste": {},
-  "updated_at": "2027-01-01T12:29:15Z"
+  "updated_at": "2027-01-02T16:24:30Z"
 }
